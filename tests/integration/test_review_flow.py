@@ -586,7 +586,5 @@ def test_a_reviewer_note_is_left_out_of_every_stage_but_never_the_code_under_it(
         assert diff in call.user
     numbered = f"     2      # {LEFT_OUT}\n     3      # {LEFT_OUT}\n     4      {code}"
     assert numbered in opened.user  # the file exploring opened
-    assert verify_call.user.count(numbered) == 1  # the place the finding names
-    marked = f"     2      # {LEFT_OUT}\n     3      # {LEFT_OUT}\n>>   4      {code}"
-    assert marked in verify_call.user  # the code around the finding, its line marked
+    assert verify_call.user.count(numbered) == 2  # the code around the line, and the place
     assert "Code at src/invoices.py:3, which the finding says it affects:" in verify_call.user

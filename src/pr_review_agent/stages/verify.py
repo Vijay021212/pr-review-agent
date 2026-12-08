@@ -7,8 +7,9 @@
 The model gets the same context the finding passes had (what the pull request is for, its
 title and description, the notes from exploring, the related code; #84), then each finding
 with the code around its line at the reviewed commit, the change near it, and the code at
-the other places the finding says it affects. It decides keep or drop with a reason; it may
-make a finding more serious or confirm it, never weaker. Every dropped finding keeps its
+the other places the finding says it affects, a few findings per call but never two on the
+same problem. It gives a reason, then decides keep or drop from it (#92); it may make a
+finding it keeps more serious or confirm it, never weaker. Every dropped finding keeps its
 reason for the summary. The other four steps are plain code (`anchoring.py`); the two
 before the model cost nothing, so they save model calls.
 """
@@ -26,6 +27,7 @@ from pr_review_agent.anchoring import (
     drop_no_failure,
     drop_style_noise,
     remove_duplicates,
+    same_problem,
 )
 from pr_review_agent.comments import hidden_by_file, hide
 from pr_review_agent.diff_text import render_file
@@ -53,7 +55,6 @@ CODE_LINES_AROUND = 15  # lines of the reviewed code shown before and after a fi
 DIFF_LINES_AROUND = 12  # lines of the diff shown around it
 PLACES_PER_FINDING = 2  # other places a finding names whose code is shown
 PLACE_LINES_AROUND = 6  # lines shown before and after each of them
-LINE_MARK = ">>"  # marks the finding's own line in the code shown
 SERIOUS = (Severity.CRITICAL, Severity.HIGH)
 NOTE_START = " (The double-check "  # how its notes on a severity reason begin
 OWN_WORDS = 4  # a reason that repeats a definition needs this many words of its own besides
@@ -99,8 +100,7 @@ def verify(
     kept: list[Finding] = []
     dropped: list[DroppedFinding] = [*dropped_before, *anchored.dropped, *failures.dropped]
     calls: list[ModelCall] = []
-    for start in range(0, len(failures.kept), FINDINGS_PER_CALL):
-        group = failures.kept[start : start + FINDINGS_PER_CALL]
+    for group in _groups(failures.kept):
         deadline.check("the double-check")
         message = build_message(group, context, by_path, root, hidden)
         answer, call = ask(model, prompt, message, VerifyAnswer, deadline)
@@ -124,6 +124,32 @@ def verify(
         dropped=(*dropped, *unique.dropped, *useful.dropped),
     )
     return checked, tuple(calls)
+
+
+def _groups(findings: tuple[Finding, ...]) -> list[tuple[Finding, ...]]:
+    """The findings in groups of up to `FINDINGS_PER_CALL`, one call each, in their order,
+    with never two on the same problem in one group.
+
+    Judged together, the two passes' reports of one SQL injection were both rejected with
+    the same false reason, while either alone was kept (#92). Apart, each is judged on its
+    own; duplicates are still removed after the double-check, keeping the most severe.
+    """
+    groups: list[list[Finding]] = []
+    for finding in findings:
+        room = next(
+            (
+                group
+                for group in groups
+                if len(group) < FINDINGS_PER_CALL
+                and not any(same_problem(finding, other) for other in group)
+            ),
+            None,
+        )
+        if room is None:
+            groups.append([finding])
+        else:
+            room.append(finding)
+    return [tuple(group) for group in groups]
 
 
 def build_message(
@@ -164,8 +190,7 @@ def build_message(
         code = _code_around(root, finding, hidden)
         if code:
             parts += [
-                f"Code around line {finding.line} at the reviewed commit "
-                f"(line {finding.line} is marked {LINE_MARK}):",
+                f"Code around line {finding.line} at the reviewed commit:",
                 data_block(f"CODE {number}", code),
             ]
         file = files.get(finding.file)
@@ -220,12 +245,7 @@ def _code_around(root: Path, finding: Finding, hidden: Mapping[str, Collection[i
     lines = hide(finding.file, text.splitlines(), hidden.get(finding.file, ()))
     first = max(1, finding.line - CODE_LINES_AROUND)
     last = min(len(lines), finding.line + CODE_LINES_AROUND)
-    # The finding's own line is marked: unmarked, the model judged a finding by a nearby
-    # function's code, the safe query next to the unsafe one it was about (#92).
-    return "\n".join(
-        f"{LINE_MARK if number == finding.line else '':<2}{number:>4}  {lines[number - 1]}"
-        for number in range(first, last + 1)
-    )
+    return "\n".join(f"{number:>6}  {lines[number - 1]}" for number in range(first, last + 1))
 
 
 def _diff_around(file: ChangedFile, finding: Finding) -> str:

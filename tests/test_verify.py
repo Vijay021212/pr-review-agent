@@ -152,8 +152,7 @@ def test_the_model_sees_the_finding_its_code_and_the_change(root: Path) -> None:
     message = model.calls[0].user
     assert "<<<BEGIN FINDING 1>>>\nFile: src/cart.py, line 20 (new code)" in message
     assert "Trigger: A checkout with an empty cart." in message
-    assert "Code around line 20 at the reviewed commit (line 20 is marked >>):" in message
-    assert ">>  20  line_20 = 20" in message  # the code at the reviewed commit, its line marked
+    assert "    20  line_20 = 20" in message  # the code at the reviewed commit
     assert "     5  line_5 = 5" in message  # 15 lines around it
     assert "     4  line_4 = 4" not in message
     assert "    32 + line_32 = 32" in message  # the diff, 12 lines around it
@@ -179,7 +178,7 @@ def test_findings_on_removed_code_show_only_the_change(root: Path) -> None:
 def test_a_finding_on_a_file_without_a_diff_shows_no_change(root: Path) -> None:
     message = build_message((make_finding(file="src/cart.py", line=20),), [], {}, root)
     assert "The change near it" not in message
-    assert ">>  20  line_20 = 20" in message
+    assert "    20  line_20 = 20" in message
 
 
 def test_findings_are_checked_a_few_at_a_time(root: Path) -> None:
@@ -188,6 +187,29 @@ def test_findings_are_checked_a_few_at_a_time(root: Path) -> None:
     checked, calls = check(FakeChatModel(replies), root, *findings)
     assert len(calls) == 2
     assert len(checked.kept) == len(findings)
+
+
+def test_two_reports_of_one_problem_are_judged_in_separate_calls(root: Path) -> None:
+    # Judged together, both reports of one SQL injection got the same false reason and were
+    # rejected; either alone was kept (#92).
+    bug = make_finding(file="src/cart.py", line=20, severity=Severity.HIGH)
+    security = make_finding(
+        file="src/cart.py", line=20, category=Category.SECURITY, severity=Severity.CRITICAL
+    )
+    elsewhere = make_finding(file="src/cart.py", line=30)
+    model = FakeChatModel([double_check(True, True), double_check(True)])
+    checked, calls = check(model, root, bug, security, elsewhere)
+    first, second = (call.user for call in model.calls)
+    assert first.count("<<<BEGIN FINDING") == 2  # the bug, and the unrelated finding
+    assert "File: src/cart.py, line 30" in first
+    assert second.count("<<<BEGIN FINDING") == 1  # the second report of line 20, apart
+    assert "Category: security" in second
+    assert len(calls) == 2
+    # Duplicates are still removed after the double-check, keeping the most severe.
+    assert [(f.line, f.severity) for f in checked.kept] == [
+        (20, Severity.CRITICAL),
+        (30, elsewhere.severity),
+    ]
 
 
 def test_findings_that_cant_be_anchored_never_reach_the_model(root: Path) -> None:
@@ -226,23 +248,17 @@ def test_earlier_drops_duplicates_and_style_noise_are_all_kept_with_reasons(root
         current_behaviour=None,
         expected_behaviour=None,
     )
-    reply = json.dumps(
-        {
-            "decisions": [
-                {
-                    "number": n,
-                    "keep": True,
-                    "reason": "Holds.",
-                    "severity": s,
-                    "status": "confirmed",
-                }
-                for n, s in ((1, "high"), (2, "high"), (3, "low"))
-            ]
-        }
-    )
-    checked, _ = check(
-        FakeChatModel([reply]), root, bug, same_bug, style, dropped_before=(earlier,)
-    )
+
+    def reply(*severities: str) -> str:
+        decisions = [
+            {"number": n, "reason": "Holds.", "keep": True, "severity": s, "status": "confirmed"}
+            for n, s in enumerate(severities, start=1)
+        ]
+        return json.dumps({"decisions": decisions})
+
+    # The bug and the style remark in one call; the second report of line 20 apart (#92).
+    model = FakeChatModel([reply("high", "low"), reply("high")])
+    checked, _ = check(model, root, bug, same_bug, style, dropped_before=(earlier,))
     assert [f.line for f in checked.kept] == [20]
     assert [d.reason for d in checked.dropped] == [
         "Not in this batch.",
@@ -281,7 +297,7 @@ def test_what_the_pull_request_tells_the_reviewer_is_left_out_of_the_code_shown(
     check(model, tmp_path, finding, pull_request=reviewed, understanding=understanding)
     message = model.calls[0].user
     assert note not in message  # not in the goal, the code, the change or the other place
-    assert f"     3      # {LEFT_OUT}\n>>   4      {code}" in message  # the code around it
+    assert f"     3      # {LEFT_OUT}\n     4      {code}" in message  # the code around it
     assert f"     3 +     # {LEFT_OUT}\n     4 +     {code}" in message  # the change near it
     assert f"     1  # {LEFT_OUT}" in message  # the other place the finding names
 

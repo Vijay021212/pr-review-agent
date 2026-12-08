@@ -85,7 +85,7 @@ def remove_duplicates(findings: tuple[Finding, ...]) -> Sorted:
     kept: list[Finding] = []
     dropped: list[DroppedFinding] = []
     for finding in ordered:
-        same = next((other for other in kept if _same_problem(finding, other)), None)
+        same = next((other for other in kept if same_problem(finding, other)), None)
         if same is None:
             kept.append(finding)
         else:
@@ -142,7 +142,9 @@ def drop_style_noise(findings: tuple[Finding, ...]) -> Sorted:
     return Sorted(tuple(kept), tuple(dropped))
 
 
-def _same_problem(a: Finding, b: Finding) -> bool:
+def same_problem(a: Finding, b: Finding) -> bool:
+    """Whether two findings look like one problem: the same file and side, within
+    `DUPLICATE_DISTANCE` lines, and of the same kind (any two bug types count as one)."""
     same_kind = a.category is b.category or (a.category.is_bug_type and b.category.is_bug_type)
     return (
         a.file == b.file

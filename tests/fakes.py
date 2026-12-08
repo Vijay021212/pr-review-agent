@@ -152,8 +152,8 @@ def double_check(*keep: bool, severity: str = "high", status: str = "confirmed")
     decisions = [
         {
             "number": number,
-            "keep": kept,
             "reason": "The code shown supports it." if kept else "The code shown contradicts it.",
+            "keep": kept,
             "severity": severity,
             "status": status,
         }
