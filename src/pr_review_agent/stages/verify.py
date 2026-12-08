@@ -53,6 +53,7 @@ CODE_LINES_AROUND = 15  # lines of the reviewed code shown before and after a fi
 DIFF_LINES_AROUND = 12  # lines of the diff shown around it
 PLACES_PER_FINDING = 2  # other places a finding names whose code is shown
 PLACE_LINES_AROUND = 6  # lines shown before and after each of them
+LINE_MARK = ">>"  # marks the finding's own line in the code shown
 SERIOUS = (Severity.CRITICAL, Severity.HIGH)
 NOTE_START = " (The double-check "  # how its notes on a severity reason begin
 OWN_WORDS = 4  # a reason that repeats a definition needs this many words of its own besides
@@ -163,7 +164,8 @@ def build_message(
         code = _code_around(root, finding, hidden)
         if code:
             parts += [
-                f"Code around line {finding.line} at the reviewed commit:",
+                f"Code around line {finding.line} at the reviewed commit "
+                f"(line {finding.line} is marked {LINE_MARK}):",
                 data_block(f"CODE {number}", code),
             ]
         file = files.get(finding.file)
@@ -218,7 +220,12 @@ def _code_around(root: Path, finding: Finding, hidden: Mapping[str, Collection[i
     lines = hide(finding.file, text.splitlines(), hidden.get(finding.file, ()))
     first = max(1, finding.line - CODE_LINES_AROUND)
     last = min(len(lines), finding.line + CODE_LINES_AROUND)
-    return "\n".join(f"{number:>6}  {lines[number - 1]}" for number in range(first, last + 1))
+    # The finding's own line is marked: unmarked, the model judged a finding by a nearby
+    # function's code, the safe query next to the unsafe one it was about (#92).
+    return "\n".join(
+        f"{LINE_MARK if number == finding.line else '':<2}{number:>4}  {lines[number - 1]}"
+        for number in range(first, last + 1)
+    )
 
 
 def _diff_around(file: ChangedFile, finding: Finding) -> str:

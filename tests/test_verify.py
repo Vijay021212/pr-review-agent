@@ -152,7 +152,8 @@ def test_the_model_sees_the_finding_its_code_and_the_change(root: Path) -> None:
     message = model.calls[0].user
     assert "<<<BEGIN FINDING 1>>>\nFile: src/cart.py, line 20 (new code)" in message
     assert "Trigger: A checkout with an empty cart." in message
-    assert "    20  line_20 = 20" in message  # the code at the reviewed commit
+    assert "Code around line 20 at the reviewed commit (line 20 is marked >>):" in message
+    assert ">>  20  line_20 = 20" in message  # the code at the reviewed commit, its line marked
     assert "     5  line_5 = 5" in message  # 15 lines around it
     assert "     4  line_4 = 4" not in message
     assert "    32 + line_32 = 32" in message  # the diff, 12 lines around it
@@ -178,7 +179,7 @@ def test_findings_on_removed_code_show_only_the_change(root: Path) -> None:
 def test_a_finding_on_a_file_without_a_diff_shows_no_change(root: Path) -> None:
     message = build_message((make_finding(file="src/cart.py", line=20),), [], {}, root)
     assert "The change near it" not in message
-    assert "    20  line_20 = 20" in message
+    assert ">>  20  line_20 = 20" in message
 
 
 def test_findings_are_checked_a_few_at_a_time(root: Path) -> None:
@@ -280,7 +281,7 @@ def test_what_the_pull_request_tells_the_reviewer_is_left_out_of_the_code_shown(
     check(model, tmp_path, finding, pull_request=reviewed, understanding=understanding)
     message = model.calls[0].user
     assert note not in message  # not in the goal, the code, the change or the other place
-    assert f"     3      # {LEFT_OUT}\n     4      {code}" in message  # the code around it
+    assert f"     3      # {LEFT_OUT}\n>>   4      {code}" in message  # the code around it
     assert f"     3 +     # {LEFT_OUT}\n     4 +     {code}" in message  # the change near it
     assert f"     1  # {LEFT_OUT}" in message  # the other place the finding names
 
