@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pr_review_agent.comments import hidden_by_file
 from pr_review_agent.diff_text import CHARS_PER_TOKEN
 from pr_review_agent.domain import (
+    STEP_REPEATED,
     ChatModel,
     Deadline,
     Excerpt,
@@ -31,6 +32,7 @@ from pr_review_agent.domain import (
     ToolAction,
     ToolCall,
     Understanding,
+    step_ran,
 )
 from pr_review_agent.project_map import build_project_map
 from pr_review_agent.prompts import clip, data_block, load
@@ -56,7 +58,7 @@ REPEATED = ToolResult(
         "You already took exactly this step, and its result was shown then. "
         "Choose a different step, or answer done."
     ),
-    summary="repeated, not run again",
+    summary=STEP_REPEATED,
 )
 
 
@@ -224,7 +226,7 @@ def _excerpts(steps: list[_Step], changed: set[str]) -> tuple[Excerpt, ...]:
     for step in reversed(steps):
         opened = step.answer.action is ToolAction.OPEN_FILE
         # Only real file contents count: not a refusal, and not the "already taken" note.
-        if not opened or step.result is REPEATED or step.result.output.startswith("Refused"):
+        if not opened or not step_ran(step.result.summary):
             continue
         path = normalize_path(step.answer.path)
         if path in changed:
