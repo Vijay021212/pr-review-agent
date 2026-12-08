@@ -67,6 +67,17 @@ def test_a_finding_the_model_confirms_is_kept(root: Path) -> None:
     assert [call.prompt for call in calls] == [load("verify").label]
 
 
+def test_the_model_gives_its_reason_before_its_decision(root: Path) -> None:
+    # The model writes the fields in the schema's order. Deciding first, it wrote reasons
+    # that agreed with the findings it had just rejected (#92).
+    model = FakeChatModel([double_check(True)])
+    check(model, root, make_finding(file="src/cart.py", line=20))
+    decision = model.calls[0].schema["properties"]["decisions"]["items"]
+    assert list(decision["properties"])[:3] == ["number", "reason", "keep"]
+    text = load("verify").text
+    assert text.index('- "reason": first') < text.index('- "keep": the decision your reason')
+
+
 @pytest.mark.parametrize("severity", [Severity.MEDIUM, Severity.LOW])
 def test_a_finding_the_model_rejects_is_dropped_with_its_reason(
     root: Path, severity: Severity

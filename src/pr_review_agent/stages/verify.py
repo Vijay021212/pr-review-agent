@@ -63,8 +63,11 @@ class Decision(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     number: int = Field(ge=1)
-    keep: bool
+    # The reason comes before the decision: the model writes the fields in this order, and
+    # when `keep` came first it decided before reasoning, then wrote reasons that agreed
+    # with the findings it had just rejected (#92).
     reason: NonEmptyStr
+    keep: bool
     severity: Severity
     status: FindingStatus
 
