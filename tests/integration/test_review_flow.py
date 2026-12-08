@@ -265,6 +265,49 @@ def test_exploring_finds_the_caller_and_the_finding_names_it(
     ]
 
 
+def test_the_summary_lists_only_the_steps_that_ran(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The model repeats a search and asks for a file that doesn't exist, as the small model
+    does on real pull requests. The summary lists what was read and searched, once, and
+    counts the steps that didn't run; the run log keeps every one (FR-14, FR-23, #116)."""
+    repository = {
+        "src/cart.py": "def total(items, member):\n    return sum(items)\n",
+        "src/checkout.py": (
+            "from cart import total\n\ndef pay(items):\n    return total(items, True)\n"
+        ),
+    }
+    steps = [
+        explore_step("search", text="total(", reason="Find the callers."),
+        explore_step("open_file", path="src/missing.py", reason="Read the helper."),
+        explore_step("search", text="total(", reason="Find the callers again."),
+        explore_step("open_file", path="./src/checkout.py", reason="Read the caller."),
+        explore_step("search", text=" total( ", reason="Once more."),  # stops exploring
+    ]
+    world = World(
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        *steps,
+        found(),
+        found(),
+        repository=repository,
+    )
+    assert cli.main(["review", LINK, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "- **Related files opened:** `src/checkout.py`\n" in out
+    assert '- **Searches:** "total("\n' in out
+    assert "- **Steps not run:** 2 repeated an earlier step, 1 was refused\n" in out
+    assert "the model kept repeating steps it had already taken." in out
+    log = next((world.settings[0].state_dir / "runs").glob("*.jsonl"))
+    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    results = [e["result"] for e in events if e["event"] == "tool call"]
+    assert results[0] == "2 matches"
+    assert results[1].startswith("refused: ")
+    assert results[2] == results[4] == "repeated, not run again"
+    assert results[3] == "lines 1-4 of 4"
+
+
 # --- Posting the review (v0.2.0) -------------------------------------------------------
 
 

@@ -12,6 +12,8 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from pr_review_agent import domain
 from pr_review_agent.domain import (
+    STEP_REFUSED,
+    STEP_REPEATED,
     Category,
     ChangedFile,
     ChatModel,
@@ -39,6 +41,8 @@ from pr_review_agent.domain import (
     SkipReason,
     StageTiming,
     TimeLimitReached,
+    ToolAction,
+    ToolCall,
     Understanding,
     field_place,
     invalid_values,
@@ -476,6 +480,23 @@ def test_any_class_with_the_right_methods_fits_the_interfaces(tmp_path: Path) ->
     assert model.complete_json("system", "user", {}, deadline).text == '{"ok": true}'
     ref = PullRequestRef(owner="a", repo="b", number=3)
     assert github.get_pull_request(ref, deadline).number == 3
+
+
+@pytest.mark.parametrize(
+    ("result", "ran"),
+    [
+        ("2 matches", True),
+        ("lines 1-4 of 4", True),
+        ("", True),  # a step recorded without a result, as older code and tests do
+        (STEP_REPEATED, False),
+        (f"{STEP_REFUSED}'a.py' doesn't exist", False),
+    ],
+)
+def test_a_step_ran_unless_it_was_a_repeat_or_refused(result: str, ran: bool) -> None:
+    call = ToolCall(action=ToolAction.SEARCH, target="x", result=result)
+    assert call.ran is ran
+    # It's read from the result, never stored: a saved step keeps its shape (#116).
+    assert "ran" not in call.model_dump()
 
 
 def test_domain_depends_only_on_the_standard_library_and_pydantic() -> None:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from pr_review_agent.domain import (
+    STEP_REFUSED,
+    STEP_REPEATED,
     Category,
     CheckedFindings,
     DroppedFinding,
@@ -175,6 +177,65 @@ def test_exploring_that_opened_nothing_says_none() -> None:
     text = summary(explored=ExploredContext(stopped_by=ExploreStop.DONE))
     assert "- **Related files opened:** none" in text
     assert "- **Searches:** none" in text
+    assert "Steps not run" not in text
+
+
+def explored_by(*calls: ToolCall) -> str:
+    return summary(explored=ExploredContext(tool_calls=calls, stopped_by=ExploreStop.REPEATING))
+
+
+def test_a_repeated_search_is_listed_once_and_counted_as_not_run() -> None:
+    # #115's real run listed "review_pull_request" three times; the last two never ran (#116).
+    text = explored_by(
+        ToolCall(action=ToolAction.SEARCH, target="review_pull_request", result="45 matches"),
+        ToolCall(action=ToolAction.SEARCH, target="review_pull_request", result=STEP_REPEATED),
+        ToolCall(action=ToolAction.SEARCH, target=" review_pull_request ", result=STEP_REPEATED),
+    )
+    assert '- **Searches:** "review_pull_request"\n' in text
+    assert "- **Steps not run:** 2 repeated an earlier step\n" in text
+
+
+def test_a_refused_step_is_neither_an_opened_file_nor_a_search() -> None:
+    # The file is missing, the start line is past the end of a real file, the search is empty.
+    text = explored_by(
+        ToolCall(
+            action=ToolAction.OPEN_FILE,
+            target="src/missing.py",
+            result=f"{STEP_REFUSED}'src/missing.py' doesn't exist",
+        ),
+        ToolCall(
+            action=ToolAction.OPEN_FILE,
+            target="src/report.py",
+            result=f"{STEP_REFUSED}'src/report.py' has only 4 lines",
+        ),
+        ToolCall(
+            action=ToolAction.SEARCH,
+            target="",
+            result=f"{STEP_REFUSED}search needs some text to look for",
+        ),
+    )
+    assert "- **Related files opened:** none\n" in text
+    assert "- **Searches:** none\n" in text
+    assert "- **Steps not run:** 3 were refused\n" in text
+
+
+def test_a_file_is_listed_once_however_it_was_written_and_from_whichever_line() -> None:
+    text = explored_by(
+        ToolCall(action=ToolAction.OPEN_FILE, target="src/report.py", result="lines 1-4 of 4"),
+        ToolCall(action=ToolAction.OPEN_FILE, target="./src/report.py", result="lines 3-4 of 4"),
+    )
+    assert "- **Related files opened:** `src/report.py`\n" in text
+    assert "Steps not run" not in text
+
+
+def test_repeated_and_refused_steps_are_counted_apart() -> None:
+    text = explored_by(
+        ToolCall(action=ToolAction.OPEN_FILE, target="src/report.py", result="lines 1-4 of 4"),
+        ToolCall(action=ToolAction.OPEN_FILE, target="src/report.py", result=STEP_REPEATED),
+        ToolCall(action=ToolAction.LIST_DIR, target="nowhere", result=f"{STEP_REFUSED}nope"),
+    )
+    assert "- **Related files opened:** `src/report.py`\n" in text
+    assert "- **Steps not run:** 1 repeated an earlier step, 1 was refused\n" in text
 
 
 def test_dropped_and_repeated_findings_are_explained() -> None:
