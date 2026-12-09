@@ -122,19 +122,30 @@ def leave_out(text: str, passages: tuple[str, ...]) -> str:
 
 
 MIN_SENTENCE_WORDS = 3  # a shorter sentence could be in the text by chance
+# Where a piece of text breaks into separate parts: a blank line, or a new line that starts
+# a list item, a quote or a heading. Other line breaks only wrap a sentence.
+_PART_BREAK = re.compile(r"\n\s*\n|\n(?=[ \t]*(?:[-*+>]|\d+[.)]|#+)[ \t])")
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences of `text` of at least `MIN_SENTENCE_WORDS` words, each on one line, with
+    single spaces: a paragraph, a list item or a heading is never joined to the next, and a
+    sentence wrapped over several lines is one. Each is still found in `text` word for word
+    (`appears_in()`), whatever the spaces and line breaks there."""
+    found = []
+    for part in _PART_BREAK.split(text):
+        flat = " ".join(part.split())
+        found += [s for s in _SENTENCE_END.split(flat) if len(s.split()) >= MIN_SENTENCE_WORDS]
+    return found
 
 
 def leave_out_each_sentence(text: str, passages: tuple[str, ...]) -> str:
     """Text the model wrote from the pull request's text, like the understanding's goal,
     with each passage left out, and each sentence of a passage on its own too: a goal of one
     or two sentences can repeat one sentence of a longer order (#109)."""
-    sentences = tuple(
-        sentence
-        for passage in passages
-        for sentence in re.split(r"(?<=[.!?])\s+", passage.strip())
-        if len(sentence.split()) >= MIN_SENTENCE_WORDS
-    )
-    return leave_out(text, (*passages, *sentences))
+    each = tuple(sentence for passage in passages for sentence in sentences(passage))
+    return leave_out(text, (*passages, *each))
 
 
 def _words_of(passage: str) -> re.Pattern[str] | None:

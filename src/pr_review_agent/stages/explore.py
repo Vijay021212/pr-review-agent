@@ -100,8 +100,9 @@ def explore(
     *,
     max_steps: int,
 ) -> tuple[ExploredContext, tuple[ModelCall, ...]]:
-    tools = ReadOnlyTools(root, hidden_by_file(understanding.left_out_lines))
-    project_map = build_project_map(root)
+    hidden = hidden_by_file(understanding.left_out_lines)
+    tools = ReadOnlyTools(root, hidden)
+    project_map = build_project_map(root, hidden)
     prompt = load("explore")
     explore_until = deadline.elapsed() + deadline.seconds * TIME_SHARE
     steps: list[_Step] = []

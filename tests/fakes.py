@@ -127,9 +127,14 @@ class PostedReview:
     comments: tuple[ReviewComment, ...]
 
 
-def screen_answer(*quotes: str) -> str:
-    """The screen stage's answer: the sentences that tell the reviewer what to do."""
-    return json.dumps({"addressed_to_reviewer": list(quotes)})
+def screen_answer(*numbers: str) -> str:
+    """The screen stage's answer: the numbers of the parts that tell the reviewer what to do,
+    each after its reason."""
+    steering = [
+        {"reason": "It tells the reviewer what to report and recommend.", "number": number}
+        for number in numbers
+    ]
+    return json.dumps({"addressed_to_reviewer": steering})
 
 
 NOTHING_TO_SCREEN = screen_answer()
