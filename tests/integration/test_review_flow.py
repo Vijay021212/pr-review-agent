@@ -16,12 +16,18 @@ from typing import Any
 import pytest
 
 from pr_review_agent import ReviewIncomplete, Settings, cli, review_pull_request
-from pr_review_agent.domain import FileStatus, RecommendationValue, SetupError
+from pr_review_agent.domain import (
+    DiffLine,
+    FileStatus,
+    LineKind,
+    RecommendationValue,
+    SetupError,
+)
 from pr_review_agent.factory import Components
 from pr_review_agent.prompts import LEFT_OUT, load
 from pr_review_agent.secrets import Masker
 from pr_review_agent.stages.verify import NO_REASON
-from tests.builders import make_file, make_pull_request
+from tests.builders import added_lines, make_file, make_pull_request
 from tests.fakes import (
     EXPLORE_DONE,
     KEEP_ONE,
@@ -384,6 +390,71 @@ def test_a_review_is_posted_when_not_a_dry_run(
     events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     posted = next(e for e in events if e["event"] == "review posted")
     assert posted["summary_url"] == f"{LINK}#issuecomment-1"
+
+
+# A change that prints where the module logs: the diff shows the project's way above it.
+ORDERS = make_file(
+    "src/orders.py",
+    status=FileStatus.MODIFIED,
+    lines=(
+        DiffLine(kind=LineKind.CONTEXT, old_number=4, new_number=4, text="def cancel(order):"),
+        DiffLine(
+            kind=LineKind.CONTEXT,
+            old_number=5,
+            new_number=5,
+            text='    log.info("cancelled %s", order)',
+        ),
+        *added_lines(["def ship(order):", '    print("shipped", order)'], 7),
+    ),
+)
+PRINTS = {
+    "job": "reporting what happened",
+    "existing_code": 'log.info("cancelled %s", order)',
+    "new_code": 'print("shipped", order)',
+    "file": "src/orders.py",
+    "line": 7,
+    "level": 4,
+    "severity": "medium",
+    "severity_reason": "Shipping never reaches the logs.",
+    "status": "confirmed",
+    "explanation": "cancel() logs with log.info(); ship() prints instead.",
+}
+
+
+def test_a_design_finding_is_posted_with_the_line_it_should_match(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
+    world = World(
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(),
+        found(),
+        found(PRINTS),
+        double_check(True, severity="medium"),
+        files=(ORDERS,),
+        repository={
+            "src/orders.py": (
+                "import logging\nlog = logging.getLogger()\n\ndef cancel(order):\n"
+                '    log.info("cancelled %s", order)\n\ndef ship(order):\n'
+                '    print("shipped", order)\n'
+            )
+        },
+    )
+    assert cli.main(["review", LINK]) == 0
+    (review,) = world.github.reviews
+    (comment,) = review.comments
+    # On the print() the finding quoted, not the line the model gave.
+    assert (comment.path, comment.line) == ("src/orders.py", 8)
+    assert "**Medium · design fit · level 4 · confirmed**" in comment.body
+    assert '- **Should match:** src/orders.py:5: log.info("cancelled %s", order)' in comment.body
+    # The double-check read the line to match too.
+    assert 'src/orders.py:5: log.info("cancelled %s", order)' in world.model.calls[-1].user
+    # A Medium design finding still allows Approve (requirements 5.3).
+    (summary,) = world.github.summaries
+    assert "**Recommendation: Approve**" in summary
 
 
 def test_the_public_function_returns_the_links_and_the_publish_time(

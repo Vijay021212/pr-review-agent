@@ -486,6 +486,55 @@ def test_one_line_done_the_same_way_follows_the_project() -> None:
     )
 
 
+# Two functions with different purposes in one file: one counts, the new one looks up.
+COUNTS = make_file(
+    "src/customers.py",
+    lines=(
+        DiffLine(
+            kind=LineKind.CONTEXT,
+            old_number=2,
+            new_number=2,
+            text="    return len(CUSTOMERS)",
+        ),
+        *added_lines(["def name_of(cid):", "    return CUSTOMERS[cid].upper()"], 5),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("job", "kept"),
+    [
+        ("checking input", False),
+        ("handling an error", False),
+        # A value formatted for people is often returned, so a formatting finding stays.
+        ("formatting a value for people to read", True),
+    ],
+)
+def test_two_return_lines_are_each_functions_own_work(job: str, kept: bool) -> None:
+    compared = {
+        **DESIGN,
+        "job": job,
+        "file": "src/customers.py",
+        "existing_code": "return len(CUSTOMERS)",
+        "new_code": "return CUSTOMERS[cid].upper()",
+        "line": 6,
+    }
+    output = find_problems(
+        PASS_C,
+        make_pull_request(files=(COUNTS,)),
+        ReviewScope(batches=((COUNTS,),)),
+        UNDERSTANDING,
+        ExploredContext(),
+        FakeChatModel([reply(compared)]),
+        Deadline(60),
+    )
+    assert len(output.findings) == int(kept)
+    if not kept:
+        assert output.dropped[0].reason == (
+            "both lines it quotes are what their functions return, not a job they share"
+        )
+
+
 def test_a_pass_c_finding_is_never_low() -> None:
     # A Low one would be dropped later as style noise, with the catch it may be (#24).
     model = FakeChatModel([reply({**DESIGN, "severity": "low"}), reply(DESIGN)])
