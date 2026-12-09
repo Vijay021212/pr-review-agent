@@ -142,6 +142,11 @@
   at: mailer.py:4
   verdict: same problem
   reason: Reordering send()'s parameters breaks callers that pass (to, subject, body); it names a send_email() that doesn't exist instead of notify.welcome(), and the result is swapped fields, not a TypeError.
+- case: l3-b-reordered-parameters
+  finding: 4280f39c48e8
+  at: mailer.py:4
+  verdict: false alarm
+  reason: Says the reordering doesn't affect correctness, the opposite of the planted problem; it describes no failure (from a review without exploring, #117).
 - case: l4-a-sql-injection
   finding: c5ee2b324593
   at: search.py:9

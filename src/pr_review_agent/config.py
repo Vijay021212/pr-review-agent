@@ -64,7 +64,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("PRRA_GITHUB_TOKEN", "GITHUB_TOKEN", "github_token"),
     )
     context_tokens: int = Field(default=16384, ge=4096)
-    explore_max_steps: int = Field(default=10, ge=1, le=50)
+    # 0 turns exploring off, so the evaluation can measure what it adds (FR-5, #117).
+    explore_max_steps: int = Field(default=10, ge=0, le=50)
     time_limit_minutes: float = Field(default=20, gt=0)
     state_dir: Path = Field(default_factory=lambda: Path.home() / ".pr-review-agent")
 

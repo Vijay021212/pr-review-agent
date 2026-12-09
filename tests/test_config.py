@@ -132,7 +132,7 @@ def test_settings_are_immutable() -> None:
         ({"provider": "gemini"}, "PRRA_PROVIDER: Input should be 'ollama'"),
         ({"context_tokens": "lots"}, "PRRA_CONTEXT_TOKENS: Input should be a valid integer"),
         ({"context_tokens": 1000}, "PRRA_CONTEXT_TOKENS: Input should be greater than"),
-        ({"explore_max_steps": 0}, "PRRA_EXPLORE_MAX_STEPS"),
+        ({"explore_max_steps": -1}, "PRRA_EXPLORE_MAX_STEPS"),  # 0 turns exploring off
         ({"time_limit_minutes": 0}, "PRRA_TIME_LIMIT_MINUTES"),
         ({"endpoint": "localhost:11434"}, "PRRA_ENDPOINT: String should match pattern"),
         (
