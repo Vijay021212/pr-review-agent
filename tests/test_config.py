@@ -140,8 +140,9 @@ def test_settings_are_immutable() -> None:
             "PRRA_API_KEY must be set for the anthropic provider",
         ),
         (
+            # OpenAI's endpoint is the default; the model must be named (#27).
             {"provider": "openai_compatible", "api_key": "sk-x"},
-            "PRRA_MODEL: Field required; PRRA_ENDPOINT: Field required",
+            "PRRA_MODEL: Field required",
         ),
     ],
 )

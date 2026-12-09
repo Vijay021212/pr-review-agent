@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Paid models: Claude through Anthropic's API, and OpenAI or any OpenAI-compatible service (Groq, Together, vLLM and others), chosen with `PRRA_PROVIDER` and `PRRA_API_KEY`; Anthropic's default model is `claude-opus-5-5`. A rejected key, or a model the key can't use, is caught before the review starts, with the setting to fix. Claude's answers are held to their JSON schema by structured outputs, since current Claude models reject the forced tool call first planned; the README says plainly that a paid provider receives the code under review ([#27](https://github.com/Vijay021212/pr-review-agent/issues/27)).
+
 ### Fixed
 
 - The summary lists only the explore steps that ran: each file read once, however its path was written, and each search run. A step the model had already taken, or one the tools refused (a file that doesn't exist, a line past the end), is counted on a "Steps not run" line instead of being listed as a file opened or a search; the run log still keeps every step ([#116](https://github.com/Vijay021212/pr-review-agent/issues/116)).

@@ -10,9 +10,8 @@ import httpx
 
 from pr_review_agent.domain import Deadline, ModelReply, ReviewIncomplete, SetupError
 from pr_review_agent.models import ANSWER_TOKENS
+from pr_review_agent.models.http import CONNECT_SECONDS, READY_SECONDS, error_message
 from pr_review_agent.retry import send_with_retries
-
-CONNECT_SECONDS = 10.0
 
 
 class OllamaChatModel:
@@ -80,7 +79,9 @@ class OllamaChatModel:
         url = self._url.removesuffix("/api/chat") + "/api/tags"
 
         def send() -> httpx.Response:
-            return self._client.get(url, timeout=httpx.Timeout(30.0, connect=CONNECT_SECONDS))
+            return self._client.get(
+                url, timeout=httpx.Timeout(READY_SECONDS, connect=CONNECT_SECONDS)
+            )
 
         try:
             response = send_with_retries(
@@ -91,7 +92,7 @@ class OllamaChatModel:
         if response.is_error:
             raise ReviewIncomplete(
                 f"Ollama couldn't list its models (status {response.status_code}: "
-                f"{_error_text(response)})"
+                f"{error_message(response)})"
             )
         names = {model.get("name") for model in response.json().get("models", [])}
         if self._model not in names and f"{self._model}:latest" not in names:
@@ -111,12 +112,12 @@ class OllamaChatModel:
         )
 
     def _read(self, response: httpx.Response) -> ModelReply:
-        if response.status_code == 404 and "not found" in _error_text(response):
+        if response.status_code == 404 and "not found" in error_message(response):
             raise self._not_downloaded()
         if response.is_error:
             raise ReviewIncomplete(
                 f"Ollama refused the request (status {response.status_code}: "
-                f"{_error_text(response)})"
+                f"{error_message(response)})"
             )
         data = response.json()
         return ModelReply(
@@ -126,12 +127,3 @@ class OllamaChatModel:
             output_tokens=data.get("eval_count", 0),
             seconds=data.get("total_duration", 0) / 1e9,  # Ollama reports nanoseconds
         )
-
-
-def _error_text(response: httpx.Response) -> str:
-    """Ollama's error message ({"error": "..."}), or the raw body if it isn't JSON."""
-    try:
-        data = response.json()
-    except ValueError:
-        return response.text
-    return str(data["error"]) if isinstance(data, dict) and "error" in data else response.text

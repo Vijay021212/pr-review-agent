@@ -54,3 +54,7 @@ Each wrapper uses its provider's own way of getting JSON in a fixed shape (Ollam
 
 - Users ask for several providers we don't support, so writing wrappers costs more than a library would.
 - The agent needs features beyond one JSON call (for example streaming or images) that would make the wrappers large.
+
+## Update, 2026-12-09 (#27)
+
+When the wrappers were built, current Claude models (Opus 5.5, Sonnet 5.5) rejected the forced tool call planned here for Anthropic, and `temperature`. `AnthropicChatModel` gets its JSON through structured outputs (`output_config.format`) instead: Anthropic's own way of holding an answer to a JSON schema. The decision itself stands: three small wrappers, plain `httpx`, the type check and the one retry outside them.

@@ -3,14 +3,14 @@
 [![CI](https://github.com/Vijay021212/pr-review-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Vijay021212/pr-review-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-An AI agent that reviews GitHub pull requests the way a careful senior engineer would: it understands the goal of the change, explores the related code on its own, finds real problems at five review levels, double-checks them, and posts one clear review with a recommendation. It runs on a **free local model** (Ollama); paid models, chosen through settings, come in v1.0.0 ([#27](https://github.com/Vijay021212/pr-review-agent/issues/27)).
+An AI agent that reviews GitHub pull requests the way a careful senior engineer would: it understands the goal of the change, explores the related code on its own, finds real problems at five review levels, double-checks them, and posts one clear review with a recommendation. It runs on a **free local model** (Ollama) by default, and on a paid one, Claude or an OpenAI-compatible service, through settings.
 
 > **Status:** in development. Reviews in the terminal and on GitHub work, and how well they work is measured: see the [scores of v0.3.0](#scores-of-v030). Progress is tracked in the [issues](https://github.com/Vijay021212/pr-review-agent/issues), [milestones](https://github.com/Vijay021212/pr-review-agent/milestones) and [project board](https://github.com/users/Vijay021212/projects/2).
 
 ## Requirements
 
 - Windows or Linux, Python 3.12 or newer, and [uv](https://docs.astral.sh/uv/)
-- [Ollama](https://ollama.com/) with `qwen2.5-coder:7b` (a 4.7 GB download)
+- [Ollama](https://ollama.com/) with `qwen2.5-coder:7b` (a 4.7 GB download), or an API key for a paid provider
 - A GitHub token with **Contents: read** and **Pull requests: write**
 
 ## Install
@@ -50,14 +50,26 @@ Settings come from environment variables or a `.env` file in the folder you run 
 
 | Setting | Default |
 |---|---|
-| `PRRA_PROVIDER` | `ollama` |
-| `PRRA_MODEL` | `qwen2.5-coder:7b` |
-| `PRRA_ENDPOINT` | `http://localhost:11434` |
+| `PRRA_PROVIDER` | `ollama`; or `anthropic`, `openai_compatible` |
+| `PRRA_MODEL` | `qwen2.5-coder:7b` for Ollama, `claude-opus-5-5` for Anthropic; an OpenAI-compatible service needs it set |
+| `PRRA_ENDPOINT` | `http://localhost:11434` for Ollama, `https://api.anthropic.com`, `https://api.openai.com/v1` |
+| `PRRA_API_KEY` | none; needed for a paid provider |
 | `PRRA_GITHUB_TOKEN` | falls back to `GITHUB_TOKEN`; optional for public repositories |
 | `PRRA_CONTEXT_TOKENS` | `16384` |
 | `PRRA_TIME_LIMIT_MINUTES` | `20` |
 
 The full list is in [design section 10](docs/design.md#10-settings).
+
+### A paid model
+
+```powershell
+$env:PRRA_PROVIDER = "anthropic"
+$env:PRRA_API_KEY = "sk-ant-..."
+```
+
+An OpenAI-compatible service (OpenAI, Groq, Together, vLLM and others) takes `PRRA_PROVIDER=openai_compatible`, its `PRRA_MODEL`, and its `PRRA_ENDPOINT` if it isn't OpenAI. A rejected key or a model the key can't use is caught before the review starts, with the setting to fix.
+
+**A paid provider receives the code under review.** The pull request's title, description and diffs, and the code exploring reads, are sent to the provider with every model call, and its terms decide what it keeps. The local default sends nothing off your computer. Every review costs money; the run log records the tokens of each call. The scores below were measured with the local model only.
 
 ## How it works
 
