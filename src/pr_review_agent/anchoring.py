@@ -120,11 +120,11 @@ def drop_no_failure(findings: tuple[Finding, ...]) -> Sorted:
 
 
 def _says_the_same(now: str | None, expected: str | None) -> bool:
-    words_now, words_expected = _meaning(now or ""), _meaning(expected or "")
+    words_now, words_expected = meaning_words(now or ""), meaning_words(expected or "")
     return bool(words_now) and words_now == words_expected
 
 
-def _meaning(text: str) -> list[str]:
+def meaning_words(text: str) -> list[str]:
     """The words of a sentence without case, punctuation, and words of tense or mood."""
     return [word for word in _WORD.findall(text.lower()) if word not in _FILLER]
 

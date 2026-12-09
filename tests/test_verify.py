@@ -189,6 +189,58 @@ def test_findings_are_checked_a_few_at_a_time(root: Path) -> None:
     assert len(checked.kept) == len(findings)
 
 
+def rejection(reason: str) -> str:
+    decision = {"number": 1, "reason": reason, "keep": False, "severity": "high"}
+    return json.dumps({"decisions": [{**decision, "status": "confirmed"}]})
+
+
+SQL = make_finding(
+    file="src/cart.py",
+    line=20,
+    category=Category.SECURITY,
+    severity=Severity.CRITICAL,
+    explanation=(
+        "The `city` parameter is directly included in the SQL query string without any "
+        "validation or escaping. This allows an attacker to inject malicious SQL code."
+    ),
+)
+
+
+def test_a_serious_finding_rejected_with_its_own_words_is_kept_as_found(root: Path) -> None:
+    # The model rejected this SQL injection with the finding's own explanation, then a
+    # sentence beside the point: a reason that agrees with it is no decision (#92).
+    reason = (
+        "The `city` parameter is directly included in the SQL query string without any "
+        "validation or escaping, which allows an attacker to inject malicious SQL code. "
+        "The `customer_count` function is not directly related to this issue."
+    )
+    checked, _ = check(FakeChatModel([rejection(reason)]), root, SQL)
+    assert checked.kept == (SQL,)  # confirmed, as found, without a dispute note
+
+
+def test_a_serious_finding_rejected_with_a_reason_of_its_own_is_disputed(root: Path) -> None:
+    reason = "Line 18 escapes the city with quote_identifier() before the query is built."
+    checked, _ = check(FakeChatModel([rejection(reason)]), root, SQL)
+    (kept,) = checked.kept
+    assert kept.status is FindingStatus.POTENTIAL_RISK
+    assert "quote_identifier()" in kept.severity_reason
+
+
+def test_a_minor_finding_rejected_with_its_own_words_is_still_dropped(root: Path) -> None:
+    # A weak finding can be rightly rejected in its own words: "it's not clear if it will
+    # be used" is the finding's doubt, not support for it.
+    unused = make_finding(
+        file="src/cart.py",
+        line=20,
+        severity=Severity.LOW,
+        explanation="The function is defined but not used. It's not clear if it will be used.",
+    )
+    reason = "The function is defined but not used, so it's not clear if it will be used."
+    checked, _ = check(FakeChatModel([rejection(reason)]), root, unused)
+    assert checked.kept == ()
+    assert checked.dropped[0].reason.startswith("the double-check found it doesn't hold")
+
+
 def test_two_reports_of_one_problem_are_judged_in_separate_calls(root: Path) -> None:
     # Judged together, both reports of one SQL injection got the same false reason and were
     # rejected; either alone was kept (#92).

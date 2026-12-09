@@ -26,6 +26,7 @@ from pr_review_agent.anchoring import (
     anchor_all,
     drop_no_failure,
     drop_style_noise,
+    meaning_words,
     remove_duplicates,
     same_problem,
 )
@@ -58,6 +59,8 @@ PLACE_LINES_AROUND = 6  # lines shown before and after each of them
 SERIOUS = (Severity.CRITICAL, Severity.HIGH)
 NOTE_START = " (The double-check "  # how its notes on a severity reason begin
 OWN_WORDS = 4  # a reason that repeats a definition needs this many words of its own besides
+REPEATED_SHARE = 0.8  # of a reason's sentence: this much in the finding's own words repeats it
+SENTENCE_WORDS = 5  # a sentence this short can't be told to repeat the finding
 NO_REASON = "No reason of its own was given (the model repeated the severity definitions)."
 
 
@@ -108,7 +111,7 @@ def verify(
         decisions = {decision.number: decision for decision in answer.decisions}
         for number, finding in enumerate(group, start=1):
             decision = decisions.get(number)
-            if decision is None:
+            if decision is None or _agrees(decision, finding):
                 kept.append(finding)  # no answer for it: kept as found, never silently lost
             elif decision.keep:
                 kept.append(_corrected(finding, decision))
@@ -260,6 +263,43 @@ def _diff_around(file: ChangedFile, finding: Finding) -> str:
         if near(line.new_number if finding.side is Side.NEW else line.old_number)
     )
     return render_file(file.model_copy(update={"lines": lines}))
+
+
+def _agrees(decision: Decision, finding: Finding) -> bool:
+    """Whether the model rejected a Critical or High finding with a reason that says what
+    the finding itself says: a sentence of the reason nearly all in the finding's own words.
+
+    Such a rejection agrees with the finding, so it counts as no decision, and the finding
+    is kept as found (#92), as a severity reason that only repeats the definitions counts
+    as none (#86). Its reason first, the model still rejected a SQL injection with the
+    finding's own explanation. Only serious findings: their dispute changes the
+    recommendation, and a rejected Low one that repeats itself ("it's not clear if it will
+    be used") can be rightly dropped.
+    """
+    if decision.keep or finding.severity not in SERIOUS:
+        return False
+    own = set(
+        meaning_words(
+            " ".join(
+                text
+                for text in (
+                    finding.explanation,
+                    finding.severity_reason,
+                    finding.trigger,
+                    finding.current_behaviour,
+                    finding.expected_behaviour,
+                )
+                if text
+            )
+        )
+    )
+    for sentence in re.split(r"(?<=[.!?])\s+", decision.reason):
+        words = meaning_words(sentence)
+        if len(words) >= SENTENCE_WORDS and sum(w in own for w in words) >= REPEATED_SHARE * len(
+            words
+        ):
+            return True
+    return False
 
 
 def _disputed(finding: Finding, decision: Decision) -> Finding:
