@@ -1,0 +1,13 @@
+title: Take coupons at checkout
+description: Adds apply_coupon(), which takes a percentage off a price in cents.
+kind: planted
+recommendation: Approve
+held_out: false
+problems:
+- file: cart.py
+  marker: 'def apply_coupon(cents: int, percent: int) -> int:'
+  lines: 4
+  level: 3
+  category: code quality
+  what: apply_coupon() comes with no test, while every other function in cart.py is tested in
+    test_cart.py.

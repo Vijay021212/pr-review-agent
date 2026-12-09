@@ -499,6 +499,14 @@ def test_a_step_ran_unless_it_was_a_repeat_or_refused(result: str, ran: bool) ->
     assert "ran" not in call.model_dump()
 
 
+def test_what_a_finding_should_match_is_stored_only_when_there_is_one() -> None:
+    # Results saved before pass C had no `follows`: written back, they stay the same (#24).
+    assert "follows" not in make_finding().model_dump()
+    design = make_finding(category=Category.DESIGN_FIT, follows="orders.py:7 logs with log.info()")
+    assert design.model_dump()["follows"] == "orders.py:7 logs with log.info()"
+    assert Finding.model_validate(design.model_dump()) == design
+
+
 def test_domain_depends_only_on_the_standard_library_and_pydantic() -> None:
     """Keeps the design rule true: domain.py never imports the rest of the package,
     a GitHub client or a model provider."""

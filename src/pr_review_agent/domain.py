@@ -531,6 +531,18 @@ class Finding(_Frozen):
     suggested_fix: str | None = None
     # Other places the problem affects, for example a caller in another file (FR-10).
     affected_places: tuple[NonEmptyStr, ...] = ()
+    # For a design-fit or code-quality finding, the existing code or project rule the change
+    # should match, for example "payments.py:6 logs with log.info()" (FR-7, #24).
+    follows: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_empty_follows(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """No `follows` is written when there's none: results saved before it existed write
+        back the same when scored again (#24)."""
+        data: dict[str, Any] = handler(self)
+        if self.follows is None:
+            data.pop("follows", None)
+        return data
 
     @model_validator(mode="after")
     def _bug_type_findings_explain_the_failure(self) -> Self:

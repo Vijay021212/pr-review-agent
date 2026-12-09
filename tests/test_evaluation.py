@@ -406,6 +406,9 @@ def test_scores_for_a_caught_problem(tmp_path: Path) -> None:
     assert (scores.catch_rate, scores.precision, scores.line_accuracy) == (1.0, 1.0, 1.0)
     assert scores.catch_rate_by_level[2] == 1.0
     assert scores.catch_rate_by_level[1] is None  # no level-1 problem planted
+    # And per category, for design fit and code quality above all (#24).
+    assert (scores.catch_rate_by_category["bug"], scores.precision_by_category["bug"]) == (1, 1)
+    assert scores.catch_rate_by_category["design fit"] is None  # none planted
     assert scores.false_alarms_per_pr == 0
     assert scores.recommendation_accuracy == 1.0
     assert scores.minutes_per_pr == 1.0
@@ -492,6 +495,7 @@ def test_repeat_runs_give_the_average_lowest_and_highest(tmp_path: Path) -> None
     assert spread.average == pytest.approx(2 / 3)
     assert (spread.lowest, spread.highest) == (0.0, 1.0)
     assert summary.spread("all", "catch_rate_by_level", 2).highest == 1.0
+    assert summary.spread("all", "catch_rate_by_category", "bug").lowest == 0.0
     assert summary.spread("all", "most_clean_comments").average is None
     assert set(summary.by_subset) == {"all", "tuning", "held out"}
 
@@ -507,6 +511,9 @@ def test_the_report_shows_every_measure_against_its_target(tmp_path: Path) -> No
     assert "| Catch rate | 60% or more | 100% | 100% | 100% |" in report
     assert "| Most comments on a clean pull request | 1 or fewer | n/a | n/a | n/a |" in report
     assert "| 2 | 100% | 100% |" in report
+    assert "| Category | Catch rate | Precision |" in report  # design fit and quality (#24)
+    assert "| bug | 100% | 100% |" in report
+    assert "| design fit | n/a | n/a |" in report
     assert "| c | planted | no | Request Changes | Request Changes | 1/1 | 1.0 |" in report
     assert "## Held out cases" not in report
 
@@ -638,6 +645,7 @@ def test_the_real_pipeline_reviews_each_case_offline(tmp_path: Path) -> None:
             EXPLORE_DONE,
             bug_answer(4),
             '{"findings": []}',
+            '{"findings": []}',
             KEEP_ONE,
         ]
     )
@@ -661,6 +669,7 @@ def test_an_incomplete_review_is_recorded_and_the_evaluation_goes_on(tmp_path: P
             EXPLORE_DONE,
             '{"findings": []}',
             '{"findings": []}',
+            '{"findings": []}',
         ]
     )
     first, second = run_evaluation(load_cases(tmp_path / "cases"), model, Settings(), runs=1)
@@ -680,6 +689,7 @@ def test_the_eval_command_writes_the_report_sheet_and_results(
             NOTHING_TO_SCREEN,
             EXPLORE_DONE,
             bug_answer(4),
+            '{"findings": []}',
             '{"findings": []}',
             KEEP_ONE,
         ]
@@ -704,7 +714,14 @@ def test_the_eval_command_names_its_default_folder(
 ) -> None:
     write_case(tmp_path / "cases", "c")
     model = FakeChatModel(
-        [UNDERSTANDING, NOTHING_TO_SCREEN, EXPLORE_DONE, '{"findings": []}', '{"findings": []}']
+        [
+            UNDERSTANDING,
+            NOTHING_TO_SCREEN,
+            EXPLORE_DONE,
+            '{"findings": []}',
+            '{"findings": []}',
+            '{"findings": []}',
+        ]
     )
     monkeypatch.setattr("pr_review_agent.factory.build_model", lambda settings: model)
     monkeypatch.chdir(tmp_path)
@@ -720,7 +737,7 @@ def test_an_evaluation_without_exploring_says_so_in_its_settings(
     # results must say which setup they measured.
     write_case(tmp_path / "cases", "c")
     nothing = '{"findings": []}'
-    model = FakeChatModel([UNDERSTANDING, NOTHING_TO_SCREEN, nothing, nothing])
+    model = FakeChatModel([UNDERSTANDING, NOTHING_TO_SCREEN, nothing, nothing, nothing])
     monkeypatch.setattr("pr_review_agent.factory.build_model", lambda settings: model)
     monkeypatch.setenv("PRRA_EXPLORE_MAX_STEPS", "0")
     out = tmp_path / "out"

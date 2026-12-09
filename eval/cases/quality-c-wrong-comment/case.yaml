@@ -1,0 +1,13 @@
+title: Show the delivery time
+description: Adds delivery_days(), for the delivery estimate at checkout.
+kind: planted
+recommendation: Approve
+held_out: true
+problems:
+- file: shipping.py
+  marker: '# Express delivery takes longer, so it gets the bigger number.'
+  lines: 1
+  level: 1
+  category: code quality
+  what: The comment says express delivery takes longer, but the code gives it 1 day against 4, so the
+    next person to read it will be misled.

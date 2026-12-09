@@ -94,7 +94,7 @@ flowchart LR
 | 2. Select files | Skips lock, binary and generated files with a reason; fits the rest into the model's context | No |
 | 3. Understand and screen | Writes down the goal, a summary and the risky parts; then, in a call of its own, quotes any sentence of the pull request's text, or comment its code adds, that tells the reviewer what to do; the later stages read the text without them and the code with those comments hidden, all but the project map, skipped files and, on a big pull request, the files after the first batch ([#104](https://github.com/Vijay021212/pr-review-agent/issues/104)) | Yes |
 | 4. Explore | Downloads the code at that commit and reads related code with read-only tools: search, open a file, list a folder | Yes, step by step |
-| 5. Find problems | Pass A: correctness and regressions (levels 1–3). Pass B: security and performance (levels 4–5) | Yes |
+| 5. Find problems | Pass A: correctness and regressions (levels 1–3). Pass B: security and performance (levels 4–5). Pass C: design fit and code quality, each finding naming the existing code it should match | Yes |
 | 6. Double-check | Puts every finding on a changed line, re-checks it against the code, removes duplicates | Yes |
 | 7. Recommend | Approve, Request Changes or Needs Human Review, by fixed rules, with the rule that decided it | No |
 | 8. Publish | Posts all findings in one plain comment review and the summary, unless it's a dry run | No |

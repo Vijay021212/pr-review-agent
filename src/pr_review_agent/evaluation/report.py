@@ -19,6 +19,7 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from pr_review_agent.domain import (
+    Category,
     ReviewLevel,
     ReviewResult,
     SetupError,
@@ -147,6 +148,13 @@ def render_report(
             precision = summary.spread(subset, "precision_by_level", int(level))
             lines.append(
                 f"| {int(level)} | {_range(catch, _percent)} | {_range(precision, _percent)} |"
+            )
+        lines += ["", "| Category | Catch rate | Precision |", "|---|---|---|"]
+        for category in Category:
+            catch = summary.spread(subset, "catch_rate_by_category", category.value)
+            precision = summary.spread(subset, "precision_by_category", category.value)
+            lines.append(
+                f"| {category} | {_range(catch, _percent)} | {_range(precision, _percent)} |"
             )
     lines += ["", "## Every case", "", _case_table(case_runs, summary.runs, readings)]
     return "\n".join(lines) + "\n"

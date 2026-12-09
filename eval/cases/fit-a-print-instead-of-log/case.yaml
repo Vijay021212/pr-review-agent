@@ -1,0 +1,13 @@
+title: Mark orders as shipped
+description: Adds ship(), which sets an order's status to shipped.
+kind: planted
+recommendation: Approve
+held_out: false
+problems:
+- file: orders.py
+  marker: print(f"shipped order {order['id']}")
+  lines: 1
+  level: 4
+  category: design fit
+  what: ship() reports with print() where orders.py and payments.py log with log.info(), so shipping
+    never reaches the logs.

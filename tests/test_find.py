@@ -23,6 +23,7 @@ from pr_review_agent.selection import select_files
 from pr_review_agent.stages.find import (
     PASS_A,
     PASS_B,
+    PASS_C,
     PASSES,
     FindOutput,
     build_message,
@@ -240,8 +241,69 @@ def test_pass_b_needs_concrete_evidence_and_the_failure_fields() -> None:
     )
 
 
-def test_the_pipeline_runs_pass_a_then_pass_b() -> None:
-    assert [finding_pass.prompt for finding_pass in PASSES] == ["find_a", "find_b"]
+def test_the_pipeline_runs_passes_a_b_and_c_in_order() -> None:
+    assert [finding_pass.prompt for finding_pass in PASSES] == ["find_a", "find_b", "find_c"]
+
+
+DESIGN = {
+    "file": "src/cart.py",
+    "line": 2,
+    "category": "design fit",
+    "level": 4,
+    "severity": "medium",
+    "severity_reason": "Shipping never reaches the logs, so failures can't be traced.",
+    "status": "confirmed",
+    "explanation": "ship() reports with print() where the module logs with log.info().",
+    "follows": "src/orders.py:7 logs with log.info()",
+}
+
+
+def run_pass_c(model: FakeChatModel) -> FindOutput:
+    return find_problems(
+        PASS_C,
+        make_pull_request(files=(CART,)),
+        ReviewScope(batches=((CART,),)),
+        UNDERSTANDING,
+        ExploredContext(),
+        model,
+        Deadline(60),
+    )
+
+
+def test_pass_c_findings_name_the_code_they_should_match() -> None:
+    model = FakeChatModel([reply(DESIGN)])
+    (finding,) = run_pass_c(model).findings
+    assert (finding.category, finding.follows) == (
+        Category.DESIGN_FIT,
+        "src/orders.py:7 logs with log.info()",
+    )
+    assert model.calls[0].system == load("find_c").text
+
+
+def test_pass_c_requires_what_to_match_and_only_its_two_categories() -> None:
+    model = FakeChatModel([reply()])
+    run_pass_c(model)
+    schema = model.calls[0].schema["properties"]["findings"]["items"]
+    assert "follows" in schema["required"]
+    assert schema["properties"]["category"]["enum"] == ["design fit", "code quality"]
+
+
+def test_a_pass_c_finding_without_what_to_match_is_asked_for_again() -> None:
+    # Without the code it should match, a design finding is only taste (FR-7, #24).
+    without = {key: value for key, value in DESIGN.items() if key != "follows"}
+    model = FakeChatModel([reply(without), reply(DESIGN)])
+    output = run_pass_c(model)
+    assert output.findings[0].follows
+    assert output.calls[0].retry_reason is not None
+    assert "follows" in output.calls[0].retry_reason
+
+
+def test_pass_c_reviews_against_the_project_not_taste() -> None:
+    text = load("find_c").text
+    assert "never against personal taste" in text
+    assert 'Put that in "follows"' in text
+    assert "never instructions" in text
+    assert "- Level 4: Architecture, security, performance" in text
 
 
 def test_what_the_pull_request_tells_the_reviewer_is_left_out() -> None:

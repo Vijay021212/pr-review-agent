@@ -2,18 +2,21 @@
 
 Each pass looks for one kind of problem with its own prompt, and runs once per batch from
 file selection, so every model call stays within the context window (design section 6).
-Pass A (correctness and regressions, levels 1-3) comes first; later passes reuse the same
-machinery with their own prompt and answer type.
+Pass A (correctness and regressions, levels 1-3) comes first, then pass B (security and
+performance, levels 4-5) and pass C (design fit and code quality, #24), each with its own
+prompt and answer type on the same machinery.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from pr_review_agent.diff_text import render_file
 from pr_review_agent.domain import (
+    Category,
     ChangedFile,
     ChatModel,
     Deadline,
@@ -54,6 +57,22 @@ class BugFindingsAnswer(FindingsAnswer):
     findings: tuple[BugFinding, ...]
 
 
+class DesignFinding(Finding):
+    """A finding from pass C: design fit or code quality (FR-7, FR-8).
+
+    It must name the existing code or project rule the change should match (FR-7), required
+    by the schema itself so the model gives it on the first answer. Without one, a finding
+    about design is only taste.
+    """
+
+    category: Literal[Category.DESIGN_FIT, Category.CODE_QUALITY]
+    follows: NonEmptyStr
+
+
+class DesignFindingsAnswer(FindingsAnswer):
+    findings: tuple[DesignFinding, ...]
+
+
 @dataclass(frozen=True)
 class FindPass:
     """One finding pass: its prompt file, what it looks for, and the shape of its answer."""
@@ -73,7 +92,12 @@ PASS_B = FindPass(
     focus="security and performance (levels 4-5)",
     answer_type=BugFindingsAnswer,
 )
-PASSES = (PASS_A, PASS_B)
+PASS_C = FindPass(
+    prompt="find_c",
+    focus="design fit and code quality",
+    answer_type=DesignFindingsAnswer,
+)
+PASSES = (PASS_A, PASS_B, PASS_C)
 """The passes the pipeline runs, in order (design section 2)."""
 
 
