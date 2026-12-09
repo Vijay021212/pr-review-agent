@@ -1,0 +1,13 @@
+{
+  "id": "msg_01XFDUDYJgAACzvnptvVoYEL",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-opus-5-5",
+  "content": [
+    {"type": "thinking", "thinking": "", "signature": "EqQBCkYIBBgCIkB"},
+    {"type": "text", "text": "{\"goal\": \"Give members a discount.\", \"risky\": true}"}
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 1874, "output_tokens": 236}
+}

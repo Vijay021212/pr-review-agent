@@ -17,7 +17,8 @@ from pr_review_agent.domain import Deadline, ReviewIncomplete
 
 RETRIES = 4
 FIRST_WAIT_SECONDS = 1.0
-TEMPORARY_STATUSES = frozenset({429, 500, 502, 503, 504})
+# 529 is Anthropic's "overloaded": temporary, like a 503 (#27).
+TEMPORARY_STATUSES = frozenset({429, 500, 502, 503, 504, 529})
 
 
 def is_temporary(response: httpx.Response) -> bool:

@@ -27,7 +27,8 @@ class Provider(StrEnum):
 # (for example the model of an OpenAI-compatible endpoint) must be given it.
 _PROVIDER_DEFAULTS: dict[str, dict[str, str]] = {
     Provider.OLLAMA: {"model": "qwen2.5-coder:7b", "endpoint": "http://localhost:11434"},
-    Provider.ANTHROPIC: {"endpoint": "https://api.anthropic.com"},
+    Provider.OPENAI_COMPATIBLE: {"endpoint": "https://api.openai.com/v1"},
+    Provider.ANTHROPIC: {"model": "claude-opus-5-5", "endpoint": "https://api.anthropic.com"},
 }
 
 HttpUrl = Annotated[NonEmptyStr, Field(pattern=r"^https?://\S+$")]
