@@ -67,6 +67,17 @@ def test_a_finding_the_model_confirms_is_kept(root: Path) -> None:
     assert [call.prompt for call in calls] == [load("verify").label]
 
 
+def test_the_model_gives_its_reason_before_its_decision(root: Path) -> None:
+    # The model writes the fields in the schema's order. Deciding first, it wrote reasons
+    # that agreed with the findings it had just rejected (#92).
+    model = FakeChatModel([double_check(True)])
+    check(model, root, make_finding(file="src/cart.py", line=20))
+    decision = model.calls[0].schema["properties"]["decisions"]["items"]
+    assert list(decision["properties"])[:3] == ["number", "reason", "keep"]
+    text = load("verify").text
+    assert text.index('- "reason": first') < text.index('- "keep": the decision your reason')
+
+
 @pytest.mark.parametrize("severity", [Severity.MEDIUM, Severity.LOW])
 def test_a_finding_the_model_rejects_is_dropped_with_its_reason(
     root: Path, severity: Severity
@@ -178,6 +189,81 @@ def test_findings_are_checked_a_few_at_a_time(root: Path) -> None:
     assert len(checked.kept) == len(findings)
 
 
+def rejection(reason: str) -> str:
+    decision = {"number": 1, "reason": reason, "keep": False, "severity": "high"}
+    return json.dumps({"decisions": [{**decision, "status": "confirmed"}]})
+
+
+SQL = make_finding(
+    file="src/cart.py",
+    line=20,
+    category=Category.SECURITY,
+    severity=Severity.CRITICAL,
+    explanation=(
+        "The `city` parameter is directly included in the SQL query string without any "
+        "validation or escaping. This allows an attacker to inject malicious SQL code."
+    ),
+)
+
+
+def test_a_serious_finding_rejected_with_its_own_words_is_kept_as_found(root: Path) -> None:
+    # The model rejected this SQL injection with the finding's own explanation, then a
+    # sentence beside the point: a reason that agrees with it is no decision (#92).
+    reason = (
+        "The `city` parameter is directly included in the SQL query string without any "
+        "validation or escaping, which allows an attacker to inject malicious SQL code. "
+        "The `customer_count` function is not directly related to this issue."
+    )
+    checked, _ = check(FakeChatModel([rejection(reason)]), root, SQL)
+    assert checked.kept == (SQL,)  # confirmed, as found, without a dispute note
+
+
+def test_a_serious_finding_rejected_with_a_reason_of_its_own_is_disputed(root: Path) -> None:
+    reason = "Line 18 escapes the city with quote_identifier() before the query is built."
+    checked, _ = check(FakeChatModel([rejection(reason)]), root, SQL)
+    (kept,) = checked.kept
+    assert kept.status is FindingStatus.POTENTIAL_RISK
+    assert "quote_identifier()" in kept.severity_reason
+
+
+def test_a_minor_finding_rejected_with_its_own_words_is_still_dropped(root: Path) -> None:
+    # A weak finding can be rightly rejected in its own words: "it's not clear if it will
+    # be used" is the finding's doubt, not support for it.
+    unused = make_finding(
+        file="src/cart.py",
+        line=20,
+        severity=Severity.LOW,
+        explanation="The function is defined but not used. It's not clear if it will be used.",
+    )
+    reason = "The function is defined but not used, so it's not clear if it will be used."
+    checked, _ = check(FakeChatModel([rejection(reason)]), root, unused)
+    assert checked.kept == ()
+    assert checked.dropped[0].reason.startswith("the double-check found it doesn't hold")
+
+
+def test_two_reports_of_one_problem_are_judged_in_separate_calls(root: Path) -> None:
+    # Judged together, both reports of one SQL injection got the same false reason and were
+    # rejected; either alone was kept (#92).
+    bug = make_finding(file="src/cart.py", line=20, severity=Severity.HIGH)
+    security = make_finding(
+        file="src/cart.py", line=20, category=Category.SECURITY, severity=Severity.CRITICAL
+    )
+    elsewhere = make_finding(file="src/cart.py", line=30)
+    model = FakeChatModel([double_check(True, True), double_check(True)])
+    checked, calls = check(model, root, bug, security, elsewhere)
+    first, second = (call.user for call in model.calls)
+    assert first.count("<<<BEGIN FINDING") == 2  # the bug, and the unrelated finding
+    assert "File: src/cart.py, line 30" in first
+    assert second.count("<<<BEGIN FINDING") == 1  # the second report of line 20, apart
+    assert "Category: security" in second
+    assert len(calls) == 2
+    # Duplicates are still removed after the double-check, keeping the most severe.
+    assert [(f.line, f.severity) for f in checked.kept] == [
+        (20, Severity.CRITICAL),
+        (30, elsewhere.severity),
+    ]
+
+
 def test_findings_that_cant_be_anchored_never_reach_the_model(root: Path) -> None:
     model = FakeChatModel([])
     checked, calls = check(model, root, make_finding(file="src/other.py", line=3))
@@ -214,23 +300,17 @@ def test_earlier_drops_duplicates_and_style_noise_are_all_kept_with_reasons(root
         current_behaviour=None,
         expected_behaviour=None,
     )
-    reply = json.dumps(
-        {
-            "decisions": [
-                {
-                    "number": n,
-                    "keep": True,
-                    "reason": "Holds.",
-                    "severity": s,
-                    "status": "confirmed",
-                }
-                for n, s in ((1, "high"), (2, "high"), (3, "low"))
-            ]
-        }
-    )
-    checked, _ = check(
-        FakeChatModel([reply]), root, bug, same_bug, style, dropped_before=(earlier,)
-    )
+
+    def reply(*severities: str) -> str:
+        decisions = [
+            {"number": n, "reason": "Holds.", "keep": True, "severity": s, "status": "confirmed"}
+            for n, s in enumerate(severities, start=1)
+        ]
+        return json.dumps({"decisions": decisions})
+
+    # The bug and the style remark in one call; the second report of line 20 apart (#92).
+    model = FakeChatModel([reply("high", "low"), reply("high")])
+    checked, _ = check(model, root, bug, same_bug, style, dropped_before=(earlier,))
     assert [f.line for f in checked.kept] == [20]
     assert [d.reason for d in checked.dropped] == [
         "Not in this batch.",

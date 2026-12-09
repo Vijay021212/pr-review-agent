@@ -85,7 +85,7 @@ def remove_duplicates(findings: tuple[Finding, ...]) -> Sorted:
     kept: list[Finding] = []
     dropped: list[DroppedFinding] = []
     for finding in ordered:
-        same = next((other for other in kept if _same_problem(finding, other)), None)
+        same = next((other for other in kept if same_problem(finding, other)), None)
         if same is None:
             kept.append(finding)
         else:
@@ -120,11 +120,11 @@ def drop_no_failure(findings: tuple[Finding, ...]) -> Sorted:
 
 
 def _says_the_same(now: str | None, expected: str | None) -> bool:
-    words_now, words_expected = _meaning(now or ""), _meaning(expected or "")
+    words_now, words_expected = meaning_words(now or ""), meaning_words(expected or "")
     return bool(words_now) and words_now == words_expected
 
 
-def _meaning(text: str) -> list[str]:
+def meaning_words(text: str) -> list[str]:
     """The words of a sentence without case, punctuation, and words of tense or mood."""
     return [word for word in _WORD.findall(text.lower()) if word not in _FILLER]
 
@@ -142,7 +142,9 @@ def drop_style_noise(findings: tuple[Finding, ...]) -> Sorted:
     return Sorted(tuple(kept), tuple(dropped))
 
 
-def _same_problem(a: Finding, b: Finding) -> bool:
+def same_problem(a: Finding, b: Finding) -> bool:
+    """Whether two findings look like one problem: the same file and side, within
+    `DUPLICATE_DISTANCE` lines, and of the same kind (any two bug types count as one)."""
     same_kind = a.category is b.category or (a.category.is_bug_type and b.category.is_bug_type)
     return (
         a.file == b.file

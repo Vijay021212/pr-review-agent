@@ -132,6 +132,11 @@
   at: stats.py:2
   verdict: same problem
   reason: average() now returns None for an empty list, which breaks callers that use the result as a float; it doesn't name report.summary_line(), the one that does.
+- case: l3-a-breaks-a-caller
+  finding: 9585106a98a1
+  at: stats.py:2
+  verdict: same problem
+  reason: average() now returns None for an empty list instead of raising, which breaks code that relies on a float, as report.summary_line() does; it doesn't name that caller.
 - case: l3-b-reordered-parameters
   finding: 6763796c2695
   at: mailer.py:4
