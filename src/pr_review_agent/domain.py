@@ -30,6 +30,7 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 # --- Errors ------------------------------------------------------------------------------
 
@@ -531,9 +532,11 @@ class Finding(_Frozen):
     suggested_fix: str | None = None
     # Other places the problem affects, for example a caller in another file (FR-10).
     affected_places: tuple[NonEmptyStr, ...] = ()
-    # For a design-fit or code-quality finding, the existing code or project rule the change
-    # should match, for example "payments.py:6 logs with log.info()" (FR-7, #24).
-    follows: str | None = None
+    # For a design-fit or code-quality finding, the existing line the change should match,
+    # for example 'orders.py:7: log.info("cancelled order %s", order["id"])' (FR-7, #24).
+    # The code fills it in from the line the model quoted, once the quote is found in the
+    # code the model saw (`stages.find`), so it's never part of an answer the model writes.
+    follows: SkipJsonSchema[str | None] = None
 
     @model_serializer(mode="wrap")
     def _without_empty_follows(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

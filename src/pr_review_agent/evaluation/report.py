@@ -20,6 +20,7 @@ from pydantic import ValidationError
 
 from pr_review_agent.domain import (
     Category,
+    Finding,
     ReviewLevel,
     ReviewResult,
     SetupError,
@@ -243,9 +244,7 @@ def _sheet_entry(case: str, number: int, match: Match) -> list[str]:
         "",
         finding.explanation,
         "",
-        f"- Triggered by: {finding.trigger or '-'}",
-        f"- What happens now: {finding.current_behaviour or '-'}",
-        f"- What should happen: {finding.expected_behaviour or '-'}",
+        *_sheet_facts(finding),
         "",
     ]
     if match.reading is not None:
@@ -259,6 +258,18 @@ def _sheet_entry(case: str, number: int, match: Match) -> list[str]:
         f"      at: {finding.file}:{finding.line}",
         "      verdict: ",
         "      reason: ",
+    ]
+
+
+def _sheet_facts(finding: Finding) -> list[str]:
+    """What a reader checks the finding against: the existing line a design-fit or
+    code-quality finding should match (#24), or how a bug shows itself."""
+    if finding.follows:
+        return [f"- Should match: {finding.follows}"]
+    return [
+        f"- Triggered by: {finding.trigger or '-'}",
+        f"- What happens now: {finding.current_behaviour or '-'}",
+        f"- What should happen: {finding.expected_behaviour or '-'}",
     ]
 
 

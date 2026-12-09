@@ -21,6 +21,7 @@ from pr_review_agent.domain import (
     Finding,
     FindingStatus,
     RecommendationValue,
+    ReviewLevel,
     SetupError,
     Severity,
 )
@@ -555,6 +556,22 @@ def test_the_review_sheet_lists_every_finding_for_reading(tmp_path: Path) -> Non
     assert sheet.count("Not read yet. To record it:") == 2
     block = f"    - case: c\n      finding: {fingerprint(finding(4))}\n      at: src/stats.py:4\n"
     assert block in sheet
+
+
+def test_the_review_sheet_shows_what_a_design_finding_should_match(tmp_path: Path) -> None:
+    design = finding(
+        4,
+        category=Category.DESIGN_FIT,
+        level=ReviewLevel.ARCHITECTURE,
+        severity=Severity.MEDIUM,
+        trigger=None,
+        current_behaviour=None,
+        expected_behaviour=None,
+        follows='src/stats.py:2: log.info("added %s", n)',
+    )
+    sheet = render_review_sheet([case_run(tmp_path, design)])
+    assert '- Should match: src/stats.py:2: log.info("added %s", n)' in sheet
+    assert "Triggered by" not in sheet
 
 
 def test_the_results_hold_every_review_in_full(tmp_path: Path) -> None:
