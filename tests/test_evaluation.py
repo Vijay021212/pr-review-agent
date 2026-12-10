@@ -1054,6 +1054,82 @@ def test_scoring_again_refuses_a_case_changed_since(tmp_path: Path) -> None:
         load_results(tmp_path / "out", load_cases(cases))
 
 
+def edit(path: Path, old: str, new: str) -> None:
+    path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+
+def new_title(case: Path) -> None:
+    """The title, which the understand and screen stages read."""
+    edit(case / "case.yaml", "Split average into steps", "Average in steps")
+
+
+def new_level(case: Path) -> None:
+    """The answer key: a planted problem's level."""
+    edit(case / "case.yaml", "level: 2", "level: 1")
+
+
+def unchanged_file_edited(case: Path) -> None:
+    """A file the same in base/ and head/, which exploring reads."""
+    for side in ("base", "head"):
+        (case / side / "src" / "report.py").write_text("x = 2\n", encoding="utf-8")
+
+
+def same_edit_in_both(case: Path) -> None:
+    """The same edit in both folders, which moves every line."""
+    for side in ("base", "head"):
+        edit(case / side / "src" / "stats.py", "def average", "# Stats.\n\ndef average")
+
+
+@pytest.mark.parametrize("change", [new_title, new_level, unchanged_file_edited, same_edit_in_both])
+def test_scoring_again_refuses_any_change_to_a_case(
+    tmp_path: Path, change: Callable[[Path], None]
+) -> None:
+    # Only the diff's text was checked before, so these went unnoticed (#105).
+    cases = tmp_path / "cases"
+    write_case(
+        cases,
+        "c",
+        base={**BASE, "src/report.py": "x = 1\n"},
+        head={**HEAD, "src/report.py": "x = 1\n"},
+    )
+    write_evaluation(tmp_path / "out", [digested(cases / "c")], runs=1, settings_line="s")
+    load_results(tmp_path / "out", load_cases(cases))  # unchanged: scored again
+    change(cases / "c")
+    with pytest.raises(SetupError, match="The case c changed after this evaluation ran"):
+        load_results(tmp_path / "out", load_cases(cases))
+
+
+def digested(folder: Path) -> CaseRun:
+    """A review of the case in `folder`, as an evaluation since #105 records it."""
+    case = load_case(folder)
+    return CaseRun(case, 1, make_result(pull_request=case.pull_request), None, 60, case.digest)
+
+
+def test_an_unchanged_case_is_scored_again(tmp_path: Path) -> None:
+    cases = tmp_path / "cases"
+    write_evaluation(
+        tmp_path / "out", [digested(write_case(cases, "c"))], runs=1, settings_line="s"
+    )
+    data = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    assert data["reviews"][0]["case_digest"] == load_case(cases / "c").digest
+    (loaded,), _, _, _ = load_results(tmp_path / "out", load_cases(cases))
+    assert loaded.case.name == "c"
+
+
+def test_results_written_before_the_digest_keep_the_old_check(tmp_path: Path) -> None:
+    # The published results of v0.3.0 have no digest: a change to the title isn't seen,
+    # a change to the diff still is.
+    cases = tmp_path / "cases"
+    write_evaluation(tmp_path / "out", [case_run(cases, finding(4))], runs=1, settings_line="s")
+    path = tmp_path / "out" / "results.json"
+    assert "case_digest" not in path.read_text(encoding="utf-8")  # written back without it
+    edit(cases / "c" / "case.yaml", "Split average into steps", "Average in steps")
+    assert load_results(tmp_path / "out", load_cases(cases))[0][0].case.name == "c"
+    edit(cases / "c" / "head" / "src" / "stats.py", "count = len(xs)", "count = len(xs) or 1")
+    with pytest.raises(SetupError, match="changed after this evaluation ran"):
+        load_results(tmp_path / "out", load_cases(cases))
+
+
 @pytest.mark.parametrize(
     ("content", "message"),
     [

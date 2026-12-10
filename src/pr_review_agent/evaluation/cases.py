@@ -95,6 +95,8 @@ class Case:
     spec: CaseSpec
     problems: tuple[Located, ...]
     pull_request: PullRequest
+    # A digest of the whole case: case.yaml and every file of base/ and head/ (#105).
+    digest: str = ""
 
     @property
     def head(self) -> Path:
@@ -153,7 +155,25 @@ def load_case(folder: Path) -> Case:
         spec=spec,
         problems=problems,
         pull_request=_pull_request(folder.name, spec, files),
+        digest=case_digest(folder),
     )
+
+
+def case_digest(folder: Path) -> str:
+    """A digest of everything in a case: its case.yaml, and the path and bytes of every file
+    in base/ and head/ (#105).
+
+    The pull request's made-up commit id only covers the diff's text, so an edit to the
+    title, the answer key, an unchanged file exploring reads, or the same edit in both
+    folders went unnoticed, and old reviews were scored as reviews of the edited case.
+    """
+    digest = hashlib.sha256()
+    digest.update((folder / CASE_FILE).read_bytes())
+    for side in ("base", "head"):
+        for path in sorted(_text_files(folder / side)):
+            digest.update(f"\0{side}/{path}\0".encode())
+            digest.update((folder / side / path).read_bytes())
+    return digest.hexdigest()
 
 
 def _locate(folder: Path, problem: PlantedProblem) -> Located:
