@@ -10,11 +10,13 @@ from typing import Any
 from pr_review_agent.domain import (
     Deadline,
     ModelReply,
+    PostedFinding,
     PullRequest,
     PullRequestRef,
     ReviewComment,
     SetupError,
 )
+from pr_review_agent.fingerprints import marked
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,7 @@ class FakeGitHub:
     summary_error: Exception | None = None  # posting the summary fails with this
     access_error: Exception | None = None  # what check_access() raises, if anything
     access_checks: list[tuple[str, bool]] = field(default_factory=list)  # (ref, write)
+    resolved: set[str] = field(default_factory=set)  # fingerprints of resolved threads
 
     @classmethod
     def serving(
@@ -118,6 +121,16 @@ class FakeGitHub:
             raise self.summary_error
         self.summaries.append(body)
         return f"{ref.link}#issuecomment-1"
+
+    def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
+        """The findings of the reviews posted so far, by their markers."""
+        found = []
+        for review in self.reviews:
+            for comment in review.comments:
+                known = marked(comment.body)
+                if known is not None:
+                    found.append(PostedFinding(fingerprint=known, resolved=known in self.resolved))
+        return tuple(found)
 
 
 @dataclass(frozen=True)

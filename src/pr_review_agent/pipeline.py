@@ -33,6 +33,7 @@ from pr_review_agent.domain import (
     StageTiming,
 )
 from pr_review_agent.factory import Components
+from pr_review_agent.fingerprints import sort_posted
 from pr_review_agent.github.snapshot import snapshot
 from pr_review_agent.lock import review_lock
 from pr_review_agent.recommendation import recommend
@@ -231,6 +232,15 @@ def _run_stages(
             )
             _record_calls(run_log, "double-check", verify_calls)
             calls += verify_calls
+        if not dry_run:
+            with stages.run("earlier reviews", "Reading the findings of earlier reviews"):
+                posted = components.github.posted_findings(pull_request.ref, deadline)
+                findings = sort_posted(findings, posted, pull_request.files)
+                run_log.record(
+                    "earlier findings",
+                    posted_before=len(posted),
+                    not_posted_again=len(findings.repeated),
+                )
         _record_findings(run_log, findings)
         with stages.run("recommend", "Applying the recommendation rules"):
             changed_paths = [file.path for file in pull_request.files]

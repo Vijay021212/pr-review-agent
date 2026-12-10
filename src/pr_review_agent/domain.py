@@ -704,6 +704,13 @@ class ChatModel(Protocol):
         ...
 
 
+class PostedFinding(_Frozen):
+    """A finding an earlier review posted, known by its comment's fingerprint (FR-11)."""
+
+    fingerprint: NonEmptyStr
+    resolved: bool  # whether a person marked its thread as resolved
+
+
 class GitHub(Protocol):
     """Everything the review needs from GitHub (design section 3)."""
 
@@ -741,4 +748,9 @@ class GitHub(Protocol):
         self, ref: PullRequestRef, body: str, marker: str, deadline: Deadline
     ) -> str:
         """Update the comment starting with `marker`, or post a new one (FR-22); its link."""
+        ...
+
+    def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
+        """The findings earlier reviews posted on the pull request, by the fingerprints in
+        their comments, and whether a person resolved each one's thread (FR-11)."""
         ...

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pr_review_agent.domain import (
     Deadline,
+    PostedFinding,
     PullRequest,
     PullRequestRef,
     ReviewComment,
@@ -60,3 +61,6 @@ class FixtureGitHub:
     ) -> str:
         self.posted.append(body)
         return "not posted (evaluation)"
+
+    def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
+        return ()  # an evaluation posts nothing, so no earlier review did either
