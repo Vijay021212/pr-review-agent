@@ -1,0 +1,138 @@
+{
+  "0.3.0": {
+    "ReviewIncomplete": "exception(Exception)",
+    "SetupError": "exception(Exception)",
+    "pr_review_agent.config.Settings": {
+      "api_key": "pydantic.types.SecretStr | None",
+      "context_tokens": "int",
+      "endpoint": "str",
+      "explore_max_steps": "int",
+      "github_token": "pydantic.types.SecretStr | None",
+      "model": "str",
+      "provider": "pr_review_agent.config.Provider",
+      "state_dir": "pathlib.Path",
+      "time_limit_minutes": "float"
+    },
+    "pr_review_agent.domain.ChangedFile": {
+      "diff_available": "bool",
+      "lines": "tuple[pr_review_agent.domain.DiffLine, ...]",
+      "path": "str",
+      "previous_path": "str | None",
+      "status": "pr_review_agent.domain.FileStatus"
+    },
+    "pr_review_agent.domain.CheckedFindings": {
+      "dropped": "tuple[pr_review_agent.domain.DroppedFinding, ...]",
+      "kept": "tuple[pr_review_agent.domain.Finding, ...]",
+      "repeated": "tuple[pr_review_agent.domain.Finding, ...]"
+    },
+    "pr_review_agent.domain.DiffLine": {
+      "kind": "pr_review_agent.domain.LineKind",
+      "new_number": "Optional[Annotated[int, FieldInfo(annotation=NoneType, required=True, metadata=[Ge(ge=1)])]]",
+      "old_number": "Optional[Annotated[int, FieldInfo(annotation=NoneType, required=True, metadata=[Ge(ge=1)])]]",
+      "text": "str"
+    },
+    "pr_review_agent.domain.DroppedFinding": {
+      "finding": "pr_review_agent.domain.Finding",
+      "reason": "str"
+    },
+    "pr_review_agent.domain.Excerpt": {
+      "path": "str",
+      "start_line": "int",
+      "text": "str"
+    },
+    "pr_review_agent.domain.ExploredContext": {
+      "excerpts": "tuple[pr_review_agent.domain.Excerpt, ...]",
+      "notes": "tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], ...]",
+      "project_map": "str",
+      "stopped_by": "pr_review_agent.domain.ExploreStop | None",
+      "tool_calls": "tuple[pr_review_agent.domain.ToolCall, ...]"
+    },
+    "pr_review_agent.domain.Finding": {
+      "affected_places": "tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], ...]",
+      "category": "pr_review_agent.domain.Category",
+      "current_behaviour": "str | None",
+      "expected_behaviour": "str | None",
+      "explanation": "str",
+      "file": "str",
+      "follows": "str | None",
+      "level": "pr_review_agent.domain.ReviewLevel",
+      "line": "int",
+      "not_found": "tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], ...]",
+      "severity": "pr_review_agent.domain.Severity",
+      "severity_reason": "str",
+      "side": "pr_review_agent.domain.Side",
+      "status": "pr_review_agent.domain.FindingStatus",
+      "suggested_fix": "str | None",
+      "trigger": "str | None"
+    },
+    "pr_review_agent.domain.LinkedIssue": {
+      "body": "str",
+      "number": "int",
+      "title": "str"
+    },
+    "pr_review_agent.domain.PullRequest": {
+      "base_branch": "str",
+      "description": "str",
+      "draft": "bool",
+      "files": "tuple[pr_review_agent.domain.ChangedFile, ...]",
+      "head_owner": "str",
+      "head_repo": "str",
+      "head_sha": "str",
+      "languages": "tuple[str, ...]",
+      "linked_issues": "tuple[pr_review_agent.domain.LinkedIssue, ...]",
+      "number": "int",
+      "owner": "str",
+      "repo": "str",
+      "state": "pr_review_agent.domain.PullRequestState",
+      "title": "str"
+    },
+    "pr_review_agent.domain.Recommendation": {
+      "reasons": "tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], ...]",
+      "rule": "int",
+      "value": "pr_review_agent.domain.RecommendationValue"
+    },
+    "pr_review_agent.domain.ReviewResult": {
+      "dry_run": "bool",
+      "explored": "pr_review_agent.domain.ExploredContext",
+      "findings": "pr_review_agent.domain.CheckedFindings",
+      "model": "str",
+      "prompt_versions": "tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], ...]",
+      "provider": "str",
+      "pull_request": "pr_review_agent.domain.PullRequest",
+      "recommendation": "pr_review_agent.domain.Recommendation",
+      "review_url": "str | None",
+      "scope": "pr_review_agent.domain.ReviewScope",
+      "summary_url": "str | None",
+      "timings": "tuple[pr_review_agent.domain.StageTiming, ...]",
+      "understanding": "pr_review_agent.domain.Understanding"
+    },
+    "pr_review_agent.domain.ReviewScope": {
+      "batches": "tuple[tuple[pr_review_agent.domain.ChangedFile, ...], ...]",
+      "skipped": "tuple[pr_review_agent.domain.SkippedFile, ...]"
+    },
+    "pr_review_agent.domain.SkippedFile": {
+      "path": "str",
+      "reason": "pr_review_agent.domain.SkipReason"
+    },
+    "pr_review_agent.domain.StageTiming": {
+      "seconds": "float",
+      "stage": "str"
+    },
+    "pr_review_agent.domain.ToolCall": {
+      "action": "pr_review_agent.domain.ToolAction",
+      "reason": "str",
+      "result": "str",
+      "target": "str"
+    },
+    "pr_review_agent.domain.Understanding": {
+      "addressed_to_reviewer": "tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], ...]",
+      "goal": "str",
+      "goal_source": "pr_review_agent.domain.GoalSource",
+      "goal_unclear": "bool",
+      "left_out_lines": "tuple[tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], int], ...]",
+      "risky_parts": "tuple[Annotated[str, StringConstraints(strip_whitespace=True, to_upper=None, to_lower=None, strict=None, min_length=1, max_length=None, pattern=None, ascii_only=None)], ...]",
+      "summary": "str"
+    },
+    "review_pull_request": "def review_pull_request(link: 'str', *, settings: 'Settings | None' = None, dry_run: 'bool' = False) -> 'ReviewResult'"
+  }
+}
