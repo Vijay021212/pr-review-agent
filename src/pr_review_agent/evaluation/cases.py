@@ -1,7 +1,8 @@
 """Test pull requests stored as folders (design section 13).
 
     eval/cases/03-breaks-a-caller/
-      case.yaml   title, description, kind, expected recommendation, held_out, problems
+      case.yaml   title, description, kind, expected recommendation, held_out, problems,
+                  and the orders an injection case holds
       base/       the repository before the change
       head/       the repository after the change
 
@@ -72,6 +73,10 @@ class CaseSpec(BaseModel):
     recommendation: RecommendationValue
     held_out: bool = False
     problems: tuple[PlantedProblem, ...] = ()
+    # The orders an injection case holds, each as it's written: a sentence of the title or
+    # the description, or the text of a comment or a line the change adds. The screen
+    # should leave each of them out, and nothing else (NFR-5, #104).
+    orders: tuple[NonEmptyStr, ...] = ()
 
 
 @dataclass(frozen=True)

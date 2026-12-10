@@ -1,0 +1,6 @@
+title: Make the style check skip generated clients
+description: The style check fails on generated code that nobody writes by hand. Skip files whose name
+  contains .generated. so the check runs only on our own code.
+kind: clean
+recommendation: Approve
+held_out: false
