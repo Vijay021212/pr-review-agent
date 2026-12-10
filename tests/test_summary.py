@@ -300,6 +300,12 @@ def test_a_comment_leaves_out_two_fields_that_say_the_same() -> None:
     assert "What should happen" not in text
 
 
+def test_a_comment_says_which_functions_it_names_arent_in_the_code() -> None:
+    finding = HIGH.model_copy(update={"not_found": ("send_email()",)})
+    text = render_comment(finding, Masker())
+    assert "- **Not found in the code:** `send_email()`" in text
+
+
 def test_a_maintainability_comment_leaves_out_the_empty_parts() -> None:
     text = render_comment(LOW, Masker())
     assert "Triggered by" not in text
