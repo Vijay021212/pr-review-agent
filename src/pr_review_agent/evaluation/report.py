@@ -265,14 +265,19 @@ def _sheet_entry(case: str, number: int, match: Match) -> list[str]:
 
 def _sheet_facts(finding: Finding) -> list[str]:
     """What a reader checks the finding against: the existing line a design-fit or
-    code-quality finding should match (#24), or how a bug shows itself."""
+    code-quality finding should match (#24), or how a bug shows itself; and the functions it
+    names that the code doesn't have (#96)."""
     if finding.follows:
-        return [f"- Should match: {finding.follows}"]
-    return [
-        f"- Triggered by: {finding.trigger or '-'}",
-        f"- What happens now: {finding.current_behaviour or '-'}",
-        f"- What should happen: {finding.expected_behaviour or '-'}",
-    ]
+        facts = [f"- Should match: {finding.follows}"]
+    else:
+        facts = [
+            f"- Triggered by: {finding.trigger or '-'}",
+            f"- What happens now: {finding.current_behaviour or '-'}",
+            f"- What should happen: {finding.expected_behaviour or '-'}",
+        ]
+    if finding.not_found:
+        facts.append(f"- Not found in the code: {', '.join(finding.not_found)}")
+    return facts
 
 
 def results_json(

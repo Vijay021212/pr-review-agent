@@ -537,14 +537,19 @@ class Finding(_Frozen):
     # The code fills it in from the line the model quoted, once the quote is found in the
     # code the model saw (`stages.find`), so it's never part of an answer the model writes.
     follows: SkipJsonSchema[str | None] = None
+    # The functions the finding names, as `name()`, that the reviewed code doesn't have,
+    # looked up by the code in the double-check (#96), never asked of the model.
+    not_found: SkipJsonSchema[tuple[NonEmptyStr, ...]] = ()
 
     @model_serializer(mode="wrap")
-    def _without_empty_follows(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """No `follows` is written when there's none: results saved before it existed write
-        back the same when scored again (#24)."""
+    def _without_empty_extras(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """No `follows` or `not_found` is written when there's none: results saved before
+        they existed write back the same when scored again (#24, #96)."""
         data: dict[str, Any] = handler(self)
         if self.follows is None:
             data.pop("follows", None)
+        if not self.not_found:
+            data.pop("not_found", None)
         return data
 
     @model_validator(mode="after")
