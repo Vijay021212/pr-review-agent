@@ -289,6 +289,17 @@ def test_a_bug_comment_holds_every_part_of_the_finding() -> None:
     assert text.endswith("**Suggested fix:**\n\nReturn 0 if empty.")
 
 
+def test_a_comment_leaves_out_two_fields_that_say_the_same() -> None:
+    # The double-check found the failure in the explanation and the code (#93); the two
+    # lines would only tell the reader the same thing twice.
+    same = "Returns the first 20 orders."
+    finding = HIGH.model_copy(update={"current_behaviour": same, "expected_behaviour": same})
+    text = render_comment(finding, Masker())
+    assert "- **Triggered by:** A checkout with an empty cart." in text
+    assert "What happens now" not in text
+    assert "What should happen" not in text
+
+
 def test_a_maintainability_comment_leaves_out_the_empty_parts() -> None:
     text = render_comment(LOW, Masker())
     assert "Triggered by" not in text

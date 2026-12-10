@@ -7,6 +7,7 @@ appears in the output (FR-21).
 
 from __future__ import annotations
 
+from pr_review_agent.anchoring import says_no_failure
 from pr_review_agent.domain import (
     STEP_REPEATED,
     ExploreStop,
@@ -62,10 +63,13 @@ def _comment_text(finding: Finding) -> str:
         "",
         finding.explanation,
     ]
+    # Two fields that say the same tell the reader nothing; the double-check found the
+    # failure in the explanation and the code (#93).
+    same = says_no_failure(finding)
     facts = [
         ("Triggered by", finding.trigger),
-        ("What happens now", finding.current_behaviour),
-        ("What should happen", finding.expected_behaviour),
+        ("What happens now", None if same else finding.current_behaviour),
+        ("What should happen", None if same else finding.expected_behaviour),
         ("Should match", finding.follows),  # design fit and code quality (FR-7, #24)
         ("Also affects", ", ".join(f"`{place}`" for place in finding.affected_places)),
         (f"Why {finding.severity.value.title()}", finding.severity_reason),
