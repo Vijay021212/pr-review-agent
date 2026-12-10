@@ -18,7 +18,7 @@ def make_repo(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
-def test_the_map_holds_the_tree_readme_rules_and_key_files(tmp_path: Path) -> None:
+def test_the_map_holds_the_tree_readme_and_key_files(tmp_path: Path) -> None:
     root = make_repo(
         tmp_path,
         {
@@ -34,7 +34,9 @@ def test_the_map_holds_the_tree_readme_rules_and_key_files(tmp_path: Path) -> No
     assert text.startswith("## Folder tree\n")
     assert "src/\n  shop/\n    cart.py\n    cli.py" in text
     assert "## README.md (first 100 lines)\n# Shop\nA small shop." in text
-    assert '## .pr-review-agent.toml (the project\'s review rules)\nignore = ["docs/**"]' in text
+    # The rules file is read from the base branch, never the pull request's (FR-17, #26).
+    assert ".pr-review-agent.toml (" not in text
+    assert 'ignore = ["docs/**"]' not in text
     assert '## pyproject.toml (first 60 lines)\n[project]\nname = "shop"' in text
     assert "## src/shop/cli.py (first 60 lines)\ndef main(): ..." in text
     # The shallowest key file comes first.

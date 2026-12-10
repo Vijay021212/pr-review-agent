@@ -69,6 +69,7 @@ class FakeGitHub:
     access_error: Exception | None = None  # what check_access() raises, if anything
     access_checks: list[tuple[str, bool]] = field(default_factory=list)  # (ref, write)
     resolved: set[str] = field(default_factory=set)  # fingerprints of resolved threads
+    rules: str | None = None  # the rules file on the base branch, if any
 
     @classmethod
     def serving(
@@ -121,6 +122,9 @@ class FakeGitHub:
             raise self.summary_error
         self.summaries.append(body)
         return f"{ref.link}#issuecomment-1"
+
+    def rules_file(self, pull_request: PullRequest, deadline: Deadline) -> str | None:
+        return self.rules
 
     def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
         """The findings of the reviews posted so far, by their markers."""

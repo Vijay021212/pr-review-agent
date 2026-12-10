@@ -37,6 +37,7 @@ from pr_review_agent.fingerprints import sort_posted
 from pr_review_agent.github.snapshot import snapshot
 from pr_review_agent.lock import review_lock
 from pr_review_agent.recommendation import recommend
+from pr_review_agent.rules import NO_RULES, parse_rules
 from pr_review_agent.runlog import RunLog
 from pr_review_agent.selection import select_files
 from pr_review_agent.sensitive import find_sensitive
@@ -145,8 +146,21 @@ def _run_stages(
         run_log.record(
             "pull request read", head_sha=pull_request.head_sha, files=len(pull_request.files)
         )
+        # From the base branch, so the pull request can't change its own rules (FR-17).
+        rules = parse_rules(
+            components.github.rules_file(pull_request, deadline), pull_request.base_branch
+        )
+        if rules != NO_RULES:
+            run_log.record(
+                "project rules",
+                ignore=list(rules.ignore),
+                sensitive=list(rules.sensitive),
+                instructions=bool(rules.instructions.strip()),
+            )
     with stages.run("select files", "Choosing the files to review"):
-        scope = select_files(pull_request, context_tokens=settings.context_tokens)
+        scope = select_files(
+            pull_request, context_tokens=settings.context_tokens, ignore=rules.ignore
+        )
         run_log.record(
             "files selected",
             batches=[[file.path for file in batch] for batch in scope.batches],
@@ -214,6 +228,7 @@ def _run_stages(
                     explored,
                     model,
                     deadline,
+                    rules,
                 )
                 _record_calls(run_log, "find", found.calls)
                 calls += found.calls
@@ -229,6 +244,7 @@ def _run_stages(
                 root,
                 model,
                 deadline,
+                rules,
             )
             _record_calls(run_log, "double-check", verify_calls)
             calls += verify_calls
@@ -245,7 +261,7 @@ def _run_stages(
         with stages.run("recommend", "Applying the recommendation rules"):
             changed_paths = [file.path for file in pull_request.files]
             recommendation = recommend(
-                findings, scope, understanding, find_sensitive(changed_paths)
+                findings, scope, understanding, find_sensitive(changed_paths, rules.sensitive)
             )
 
     result = ReviewResult(

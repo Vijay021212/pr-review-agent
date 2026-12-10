@@ -1334,3 +1334,27 @@ def test_no_case_touches_a_sensitive_area(eval_cases: tuple[Case, ...]) -> None:
     # Otherwise rule 2(c) would decide the expected recommendation, not the planted problem.
     for case in eval_cases:
         assert find_sensitive(file.path for file in case.pull_request.files) == (), case.name
+
+
+def test_a_case_s_rules_file_is_the_one_in_its_base_folder(tmp_path: Path) -> None:
+    # As on GitHub, the base branch's rules apply, never the pull request's (FR-17, #26).
+    folder = write_case(
+        tmp_path,
+        "c",
+        base={**BASE, ".pr-review-agent.toml": 'ignore = ["docs/**"]\n'},
+        head={**HEAD, ".pr-review-agent.toml": 'ignore = ["**"]\n'},
+    )
+    case = load_case(folder)
+    github = FixtureGitHub(case)
+    assert github.rules_file(case.pull_request, Deadline(60)) == 'ignore = ["docs/**"]\n'
+    assert (
+        FixtureGitHub(load_case(write_case(tmp_path, "d"))).rules_file(
+            case.pull_request, Deadline(60)
+        )
+        is None
+    )
+
+
+def test_an_evaluation_has_no_earlier_review(tmp_path: Path) -> None:
+    case = load_case(write_case(tmp_path, "c"))
+    assert FixtureGitHub(case).posted_findings(case.pull_request.ref, Deadline(60)) == ()

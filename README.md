@@ -73,6 +73,18 @@ An OpenAI-compatible service (OpenAI, Groq, Together, vLLM and others) takes `PR
 
 **A paid provider receives the code under review.** The pull request's title, description and diffs, and the code exploring reads, are sent to the provider with every model call, and its terms decide what it keeps. The local default sends nothing off your computer. Every review costs money; the run log records the tokens of each call. The scores below were measured with the local model only.
 
+## Project rules
+
+A repository can hold a `.pr-review-agent.toml` at its root:
+
+```toml
+ignore = ["tests/fixtures/**", "docs/generated/**"]  # files not to review
+sensitive = ["src/payments/**"]  # changes here always go to a person
+instructions = "Money is always in cents. Settings live in config.py."
+```
+
+It's read from the pull request's **base branch**, never from the pull request, so a pull request can't change its own review; when one changes the file, the summary says so. An invalid file stops the review with what's wrong and how to fix it.
+
 ## How it works
 
 One agent works through fixed stages; the model is used only where judgement is needed, and every decision that must be predictable is plain code.

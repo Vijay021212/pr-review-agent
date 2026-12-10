@@ -1,10 +1,11 @@
 """The project map: a short overview of the repository, built by code (FR-5, design 5).
 
 The explore stage shows it to the model before the first step, so the model knows the
-layout and where to look. It holds the folder tree, the start of the README, the project
-rules file, and files that usually explain how a project is set up or started. They're the
-pull request's own versions, so the lines the screen left out are hidden in them by their
-place, as in every file the tools open (#104).
+layout and where to look. It holds the folder tree, the start of the README, and files that
+usually explain how a project is set up or started. They're the pull request's own versions,
+so the lines the screen left out are hidden in them by their place, as in every file the
+tools open (#104). The project rules file isn't shown: the review reads it from the base
+branch, never the pull request's version (FR-17, #26).
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ from pathlib import Path
 from pr_review_agent.comments import hide
 from pr_review_agent.tools import SKIPPED_FOLDERS
 
-RULES_FILE = ".pr-review-agent.toml"
 MAX_TREE_ENTRIES = 300
 README_LINES = 100
 KEY_FILE_LINES = 60
@@ -52,10 +52,6 @@ def build_project_map(root: Path, hidden: Mapping[str, Collection[int]] | None =
     if readme is not None:
         sections.append(
             f"## {readme.name} (first {README_LINES} lines)\n{head(readme, README_LINES)}"
-        )
-    if (root / RULES_FILE).is_file():
-        sections.append(
-            f"## {RULES_FILE} (the project's review rules)\n{head(root / RULES_FILE, 100)}"
         )
     for path in _key_files(root):
         relative = path.relative_to(root).as_posix()
