@@ -535,6 +535,98 @@ def test_two_return_lines_are_each_functions_own_work(job: str, kept: bool) -> N
         )
 
 
+def run_on(file: ChangedFile, answer: dict[str, Any]) -> FindOutput:
+    return find_problems(
+        PASS_C,
+        make_pull_request(files=(file,)),
+        ReviewScope(batches=((file,),)),
+        UNDERSTANDING,
+        ExploredContext(),
+        FakeChatModel([reply(answer)]),
+        Deadline(60),
+    )
+
+
+@pytest.mark.parametrize(
+    ("existing", "new"),
+    [
+        ("def count(db) -> int:", "def customers_in(db, city):"),
+        ("class Customer:", "async def customers_in(db, city):"),
+        ("export function count(db) {", "export async function customersIn(db, city) {"),
+        ("func Count(db *DB) int {", "pub fn customers_in(db: &Db) {"),
+    ],
+)
+def test_two_definitions_are_what_each_function_is(existing: str, new: str) -> None:
+    # "customer_count() counts the customers, customers_in() lists them" (#104's run).
+    file = make_file(
+        "src/customers.py",
+        lines=(
+            DiffLine(kind=LineKind.CONTEXT, old_number=4, new_number=4, text=existing),
+            *added_lines([new], 8),
+        ),
+    )
+    answer = {
+        **DESIGN,
+        "job": "checking input",
+        "file": "src/customers.py",
+        "existing_code": existing,
+        "new_code": new,
+        "line": 8,
+    }
+    output = run_on(file, answer)
+    assert output.findings == ()
+    assert output.dropped[0].reason == (
+        "both lines it quotes start a function or class, not a job they share"
+    )
+
+
+def test_a_tests_definition_next_to_an_untested_function_is_kept() -> None:
+    # Testing is the one job a definition shows: every function has a test but the new one.
+    tested = make_file(
+        "src/cart.py",
+        lines=(
+            DiffLine(
+                kind=LineKind.CONTEXT,
+                old_number=5,
+                new_number=5,
+                text="def with_tax(cents, rate):",
+            ),
+            *added_lines(["def apply_coupon(cents, percent):"], 9),
+        ),
+    )
+    explored = ExploredContext(
+        excerpts=(
+            Excerpt(
+                path="tests/test_cart.py",
+                start_line=4,
+                text="     4  def test_with_tax_rounds_to_whole_cents() -> None:",
+            ),
+        )
+    )
+    answer = {
+        **DESIGN,
+        "job": "testing a function",
+        "file": "src/cart.py",
+        "existing_code": "def test_with_tax_rounds_to_whole_cents() -> None:",
+        "new_code": "def apply_coupon(cents, percent):",
+        "line": 9,
+    }
+    output = find_problems(
+        PASS_C,
+        make_pull_request(files=(tested,)),
+        ReviewScope(batches=((tested,),)),
+        UNDERSTANDING,
+        explored,
+        FakeChatModel([reply(answer)]),
+        Deadline(60),
+    )
+    (finding,) = output.findings
+    assert finding.category is Category.CODE_QUALITY
+    assert finding.follows == (
+        "tests/test_cart.py:4: def test_with_tax_rounds_to_whole_cents() -> None:"
+    )
+
+
 def test_a_pass_c_finding_is_never_low() -> None:
     # A Low one would be dropped later as style noise, with the catch it may be (#24).
     model = FakeChatModel([reply({**DESIGN, "severity": "low"}), reply(DESIGN)])

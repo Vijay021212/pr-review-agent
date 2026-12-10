@@ -264,6 +264,10 @@ def _grounded(
       prompt says is never a job to compare. "The existing code counts the customers, the
       new code lists them by city" was each of the 3 false alarms pass C kept on the
       tuning cases (#24). Only formatting is often done in a return line, so it's kept;
+    - different, and both the first line of a function or class: what each one is, not a
+      job it does ("customer_count() counts the customers, customers_in() lists them",
+      #104's run). Only testing is shown by a definition, a test's next to the new
+      function's, so it's kept;
     - different, for any other job: two ways of doing one job, of the job's category.
     """
     added = [line for line in _diff_lines(batch, LineKind.ADDED) if line.path == finding.file]
@@ -282,6 +286,8 @@ def _grounded(
         return "the new line it quotes doesn't repeat the existing line it quotes"
     elif found.job is not Job.FORMATTING and all(map(_returns, (existing.text, new.text))):
         return "both lines it quotes are what their functions return, not a job they share"
+    elif found.job is not Job.TESTING and all(map(_defines, (existing.text, new.text))):
+        return "both lines it quotes start a function or class, not a job they share"
     else:
         category = Category.CODE_QUALITY if found.job in QUALITY_JOBS else Category.DESIGN_FIT
     return finding.model_copy(
@@ -299,6 +305,18 @@ _RETURN = re.compile(r"^\s*return\b")
 def _returns(line: str) -> bool:
     """Whether the line is a return statement, as in most languages."""
     return _RETURN.match(line) is not None
+
+
+# The first line of a function or class, in Python, JavaScript, Go, Rust and the like.
+_DEFINITION = re.compile(
+    r"^\s*(?:(?:export|pub|public|private|protected|static|async)\s+)*"
+    r"(?:def|class|function|func|fn)\b"
+)
+
+
+def _defines(line: str) -> bool:
+    """Whether the line starts a function or a class."""
+    return _DEFINITION.match(line) is not None
 
 
 def _same(a: str, b: str) -> bool:
