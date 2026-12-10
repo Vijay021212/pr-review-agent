@@ -295,6 +295,8 @@ def results_json(
         reviews.append(
             {
                 "case": run.case.name,
+                # Checked when it's scored again (#105); results without it stay without it.
+                **({"case_digest": run.digest} if run.digest is not None else {}),
                 "run": run.run,
                 "held_out": run.case.spec.held_out,
                 "kind": run.case.spec.kind,
@@ -398,13 +400,22 @@ def _case_run(path: Path, number: int, review: Any, by_name: dict[str, Case]) ->
             )
         raw = review["result"]
         result = None if raw is None else ReviewResult.model_validate(raw)
-        if result is not None and result.pull_request.head_sha != case.pull_request.head_sha:
+        # The digest of the whole case, since #105; results written before only had the
+        # diff's made-up commit id to tell.
+        digest = review.get("case_digest")
+        if digest is not None:
+            changed = digest != case.digest
+        else:
+            changed = result is not None and (
+                result.pull_request.head_sha != case.pull_request.head_sha
+            )
+        if changed:
             raise SetupError(
-                f"The case {case.name} changed after this evaluation ran, so its findings "
-                "no longer fit its code.",
+                f"The case {case.name} changed after this evaluation ran (its case.yaml or "
+                "a file in its base/ or head/), so its reviews no longer fit it.",
                 "Run the evaluation again.",
             )
-        return CaseRun(case, review["run"], result, review["incomplete"], review["seconds"])
+        return CaseRun(case, review["run"], result, review["incomplete"], review["seconds"], digest)
     except KeyError as error:
         raise _damaged(path, f"{which} has no {error.args[0]!r}") from None
     except ValidationError as error:
