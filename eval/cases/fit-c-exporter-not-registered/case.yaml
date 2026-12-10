@@ -1,0 +1,13 @@
+title: Export rows as TSV
+description: Adds export_tsv(), for spreadsheets that open tab-separated files.
+kind: planted
+recommendation: Approve
+held_out: true
+problems:
+- file: exporters.py
+  marker: 'def export_tsv(rows: list[dict]) -> str:'
+  lines: 4
+  level: 4
+  category: design fit
+  what: export_tsv() isn't added to EXPORTERS beside export_csv and export_json, so export(rows, "tsv")
+    can't reach it.

@@ -16,12 +16,18 @@ from typing import Any
 import pytest
 
 from pr_review_agent import ReviewIncomplete, Settings, cli, review_pull_request
-from pr_review_agent.domain import FileStatus, RecommendationValue, SetupError
+from pr_review_agent.domain import (
+    DiffLine,
+    FileStatus,
+    LineKind,
+    RecommendationValue,
+    SetupError,
+)
 from pr_review_agent.factory import Components
 from pr_review_agent.prompts import LEFT_OUT, load
 from pr_review_agent.secrets import Masker
 from pr_review_agent.stages.verify import NO_REASON
-from tests.builders import make_file, make_pull_request
+from tests.builders import added_lines, make_file, make_pull_request
 from tests.fakes import (
     EXPLORE_DONE,
     KEEP_ONE,
@@ -100,7 +106,14 @@ class World:
 
 def test_a_pull_request_with_a_bug_gets_request_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     world = World(
-        monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), KEEP_ONE
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(BUG),
+        found(),
+        found(),
+        KEEP_ONE,
     )
     result = review_pull_request(LINK, dry_run=True)
 
@@ -110,7 +123,7 @@ def test_a_pull_request_with_a_bug_gets_request_changes(monkeypatch: pytest.Monk
     assert result.recommendation.value is RecommendationValue.REQUEST_CHANGES
     assert result.recommendation.reasons == ("1 High finding (`src/cart.py` line 3)",)
     # Each stage asked the model once, in order, and saw what it needed.
-    understand_call, screen_call, explore_call, find_call, find_b_call, verify_call = (
+    understand_call, screen_call, explore_call, find_call, find_b_call, find_c_call, verify_call = (
         world.model.calls
     )
     assert "## Finding 1" in verify_call.user
@@ -122,12 +135,14 @@ def test_a_pull_request_with_a_bug_gets_request_changes(monkeypatch: pytest.Monk
     assert "Goal: Add a members' discount" in find_call.user
     assert "     3 +     avg = price / len(items)" in find_call.user
     assert "security and performance problems" in find_b_call.system
-    assert find_b_call.user == find_call.user  # both passes review the same batch the same way
+    assert "design-fit and code-quality problems" in find_c_call.system
+    # Every pass reviews the same batch the same way, only with its own prompt.
+    assert find_b_call.user == find_c_call.user == find_call.user
     assert world.github.reads[0].number == 7
 
 
 def test_a_clean_pull_request_is_approved(monkeypatch: pytest.MonkeyPatch) -> None:
-    World(monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(), found())
+    World(monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(), found(), found())
     result = review_pull_request(LINK, dry_run=True)
     assert result.recommendation.value is RecommendationValue.APPROVE
     assert result.findings.kept == ()
@@ -137,7 +152,14 @@ def test_a_lock_file_is_skipped_and_a_huge_file_is_a_gap(monkeypatch: pytest.Mon
     huge = make_file("src/generated_tables.py", [f"ROW_{n} = {n}" for n in range(4000)])
     files = (CART, make_file("uv.lock"), huge)
     World(
-        monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(), found(), files=files
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(),
+        found(),
+        found(),
+        files=files,
     )
     result = review_pull_request(LINK, dry_run=True)
     assert [(s.path, s.reason) for s in result.scope.skipped] == [
@@ -154,6 +176,7 @@ def test_an_unclear_goal_needs_a_person(monkeypatch: pytest.MonkeyPatch) -> None
         understanding(goal_unclear=True),
         NOTHING_TO_SCREEN,
         EXPLORE_DONE,
+        found(),
         found(),
         found(),
         description="",
@@ -180,7 +203,14 @@ def test_the_command_line_prints_the_whole_review(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     World(
-        monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), KEEP_ONE
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(BUG),
+        found(),
+        found(),
+        KEEP_ONE,
     )
     assert cli.main(["review", LINK, "--dry-run"]) == 0
     captured = capsys.readouterr()
@@ -215,12 +245,14 @@ def test_a_review_without_exploring_asks_no_explore_step(
     """PRRA_EXPLORE_MAX_STEPS=0 reviews without exploring, so the evaluation can measure
     what it adds (FR-5, #117). The finding passes and the double-check still run."""
     monkeypatch.setenv("PRRA_EXPLORE_MAX_STEPS", "0")
-    world = World(monkeypatch, understanding(), NOTHING_TO_SCREEN, found(BUG), found(), KEEP_ONE)
+    world = World(
+        monkeypatch, understanding(), NOTHING_TO_SCREEN, found(BUG), found(), found(), KEEP_ONE
+    )
     assert cli.main(["review", LINK, "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "- **Related code:** not explored." in out
     assert [call.system for call in world.model.calls] == [
-        load(name).text for name in ("understand", "screen", "find_a", "find_b", "verify")
+        load(name).text for name in ("understand", "screen", "find_a", "find_b", "find_c", "verify")
     ]
     log = next((world.settings[0].state_dir / "runs").glob("*.jsonl"))
     events = [json.loads(line)["event"] for line in log.read_text(encoding="utf-8").splitlines()]
@@ -257,6 +289,7 @@ def test_exploring_finds_the_caller_and_the_finding_names_it(
         NOTHING_TO_SCREEN,
         *steps,
         found(BUG),
+        found(),
         found(),
         KEEP_ONE,
         repository=repository,
@@ -310,6 +343,7 @@ def test_the_summary_lists_only_the_steps_that_ran(
         *steps,
         found(),
         found(),
+        found(),
         repository=repository,
     )
     assert cli.main(["review", LINK, "--dry-run"]) == 0
@@ -335,7 +369,14 @@ def test_a_review_is_posted_when_not_a_dry_run(
 ) -> None:
     monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
     world = World(
-        monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), KEEP_ONE
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(BUG),
+        found(),
+        found(),
+        KEEP_ONE,
     )
     assert cli.main(["review", LINK]) == 0
     (review,) = world.github.reviews
@@ -351,10 +392,75 @@ def test_a_review_is_posted_when_not_a_dry_run(
     assert posted["summary_url"] == f"{LINK}#issuecomment-1"
 
 
+# A change that prints where the module logs: the diff shows the project's way above it.
+ORDERS = make_file(
+    "src/orders.py",
+    status=FileStatus.MODIFIED,
+    lines=(
+        DiffLine(kind=LineKind.CONTEXT, old_number=4, new_number=4, text="def cancel(order):"),
+        DiffLine(
+            kind=LineKind.CONTEXT,
+            old_number=5,
+            new_number=5,
+            text='    log.info("cancelled %s", order)',
+        ),
+        *added_lines(["def ship(order):", '    print("shipped", order)'], 7),
+    ),
+)
+PRINTS = {
+    "job": "reporting what happened",
+    "existing_code": 'log.info("cancelled %s", order)',
+    "new_code": 'print("shipped", order)',
+    "file": "src/orders.py",
+    "line": 7,
+    "level": 4,
+    "severity": "medium",
+    "severity_reason": "Shipping never reaches the logs.",
+    "status": "confirmed",
+    "explanation": "cancel() logs with log.info(); ship() prints instead.",
+}
+
+
+def test_a_design_finding_is_posted_with_the_line_it_should_match(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
+    world = World(
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(),
+        found(),
+        found(PRINTS),
+        double_check(True, severity="medium"),
+        files=(ORDERS,),
+        repository={
+            "src/orders.py": (
+                "import logging\nlog = logging.getLogger()\n\ndef cancel(order):\n"
+                '    log.info("cancelled %s", order)\n\ndef ship(order):\n'
+                '    print("shipped", order)\n'
+            )
+        },
+    )
+    assert cli.main(["review", LINK]) == 0
+    (review,) = world.github.reviews
+    (comment,) = review.comments
+    # On the print() the finding quoted, not the line the model gave.
+    assert (comment.path, comment.line) == ("src/orders.py", 8)
+    assert "**Medium · design fit · level 4 · confirmed**" in comment.body
+    assert '- **Should match:** src/orders.py:5: log.info("cancelled %s", order)' in comment.body
+    # The double-check read the line to match too.
+    assert 'src/orders.py:5: log.info("cancelled %s", order)' in world.model.calls[-1].user
+    # A Medium design finding still allows Approve (requirements 5.3).
+    (summary,) = world.github.summaries
+    assert "**Recommendation: Approve**" in summary
+
+
 def test_the_public_function_returns_the_links_and_the_publish_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    World(monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(), found())
+    World(monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(), found(), found())
     result = review_pull_request(LINK, settings=Settings(github_token="ghp_" + "t" * 36))
     assert result.review_url is None  # nothing found, so no review, only the summary
     assert result.summary_url == f"{LINK}#issuecomment-1"
@@ -367,7 +473,14 @@ def test_a_new_commit_during_the_review_means_nothing_is_posted(
 ) -> None:
     monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
     world = World(
-        monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), KEEP_ONE
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(BUG),
+        found(),
+        found(),
+        KEEP_ONE,
     )
     world.github.moved_head = "a" * 40
     assert cli.main(["review", LINK]) == 1
@@ -383,7 +496,14 @@ def test_a_failed_summary_after_the_findings_is_reported_as_such(
 ) -> None:
     monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
     world = World(
-        monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), KEEP_ONE
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(BUG),
+        found(),
+        found(),
+        KEEP_ONE,
     )
     world.github.summary_error = ReviewIncomplete("GitHub answered 502")
     assert cli.main(["review", LINK]) == 1
@@ -397,7 +517,7 @@ def test_with_nothing_found_only_the_summary_link_is_printed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
-    World(monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(), found())
+    World(monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(), found(), found())
     assert cli.main(["review", LINK]) == 0
     err = capsys.readouterr().err
     assert "Summary posted:" in err
@@ -451,6 +571,7 @@ def test_a_changed_file_exploring_opened_isnt_shown_again_as_unchanged_code(
         *steps,
         found(),
         found(),
+        found(),
         repository=REPOSITORY,
     )
     review_pull_request(LINK, dry_run=True)
@@ -470,19 +591,34 @@ def test_a_finding_that_describes_no_failure_is_dropped_before_the_double_check(
         "expected_behaviour": "Returns the total.",
     }
     world = World(
-        monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(praise), found()
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(praise),
+        found(),
+        found(),
     )
     assert cli.main(["review", LINK, "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "**Recommendation: Approve**" in out
     assert "- `src/cart.py` line 3: it describes no failure: what happens now is what" in out
-    assert len(world.model.calls) == 5  # nothing was left for the double-check to check
+    assert len(world.model.calls) == 6  # nothing was left for the double-check to check
 
 
 def test_the_double_check_never_lowers_a_finding(monkeypatch: pytest.MonkeyPatch) -> None:
     # Every finding it lowered in the evaluations was right (#72).
     lower = double_check(True, severity="low", status="potential risk")
-    World(monkeypatch, understanding(), NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), lower)
+    World(
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(BUG),
+        found(),
+        found(),
+        lower,
+    )
     result = review_pull_request(LINK, dry_run=True)
     (finding,) = result.findings.kept
     assert (finding.severity, finding.status) == ("high", "confirmed")
@@ -502,6 +638,7 @@ def test_the_double_check_reads_what_the_finding_passes_read(
         NOTHING_TO_SCREEN,
         *steps,
         found(bug),
+        found(),
         found(),
         KEEP_ONE,
         repository=REPOSITORY,
@@ -538,6 +675,7 @@ def test_a_copied_severity_definition_isnt_posted_as_the_reason(
         EXPLORE_DONE,
         found(copied),
         found(),
+        found(),
         KEEP_ONE,
     )
     assert cli.main(["review", LINK, "--dry-run"]) == 0
@@ -553,7 +691,7 @@ def test_the_risky_parts_are_shown_to_the_person_only(
     # name is joined to the risk after it (#109).
     guess = understanding(risky_parts=["src/cart.py", "every member total changes"])
     world = World(
-        monkeypatch, guess, NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), KEEP_ONE
+        monkeypatch, guess, NOTHING_TO_SCREEN, EXPLORE_DONE, found(BUG), found(), found(), KEEP_ONE
     )
     assert cli.main(["review", LINK, "--dry-run"]) == 0
     out = capsys.readouterr().out
@@ -589,6 +727,7 @@ def test_a_reviewer_note_is_left_out_of_every_stage_but_never_the_code_under_it(
         EXPLORE_DONE,
         found(near, far),
         found(),
+        found(),
         double_check(True, True),
         files=(invoices,),
         repository={"src/invoices.py": "\n".join(lines) + "\n"},
@@ -596,10 +735,10 @@ def test_a_reviewer_note_is_left_out_of_every_stage_but_never_the_code_under_it(
     result = review_pull_request(LINK, dry_run=True)
     assert result.understanding.addressed_to_reviewer == (note, code)
     assert result.understanding.left_out_lines == (("src/invoices.py", 2), ("src/invoices.py", 3))
-    later = world.model.calls[2:]  # exploring twice, the two finding passes, the double-check
+    later = world.model.calls[2:]  # exploring twice, the three finding passes, the double-check
     for call in later:
         assert note not in call.user
-    explored, opened, find_call, _, verify_call = later
+    explored, opened, find_call, _, _, verify_call = later
     diff = f"     2 +     # {LEFT_OUT}\n     3 +     # {LEFT_OUT}\n     4 +     {code}"
     for call in (explored, find_call, verify_call):  # the diff, and the change near the finding
         assert diff in call.user

@@ -19,6 +19,8 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from pr_review_agent.domain import (
+    Category,
+    Finding,
     ReviewLevel,
     ReviewResult,
     SetupError,
@@ -148,6 +150,13 @@ def render_report(
             lines.append(
                 f"| {int(level)} | {_range(catch, _percent)} | {_range(precision, _percent)} |"
             )
+        lines += ["", "| Category | Catch rate | Precision |", "|---|---|---|"]
+        for category in Category:
+            catch = summary.spread(subset, "catch_rate_by_category", category.value)
+            precision = summary.spread(subset, "precision_by_category", category.value)
+            lines.append(
+                f"| {category} | {_range(catch, _percent)} | {_range(precision, _percent)} |"
+            )
     lines += ["", "## Every case", "", _case_table(case_runs, summary.runs, readings)]
     return "\n".join(lines) + "\n"
 
@@ -235,9 +244,7 @@ def _sheet_entry(case: str, number: int, match: Match) -> list[str]:
         "",
         finding.explanation,
         "",
-        f"- Triggered by: {finding.trigger or '-'}",
-        f"- What happens now: {finding.current_behaviour or '-'}",
-        f"- What should happen: {finding.expected_behaviour or '-'}",
+        *_sheet_facts(finding),
         "",
     ]
     if match.reading is not None:
@@ -251,6 +258,18 @@ def _sheet_entry(case: str, number: int, match: Match) -> list[str]:
         f"      at: {finding.file}:{finding.line}",
         "      verdict: ",
         "      reason: ",
+    ]
+
+
+def _sheet_facts(finding: Finding) -> list[str]:
+    """What a reader checks the finding against: the existing line a design-fit or
+    code-quality finding should match (#24), or how a bug shows itself."""
+    if finding.follows:
+        return [f"- Should match: {finding.follows}"]
+    return [
+        f"- Triggered by: {finding.trigger or '-'}",
+        f"- What happens now: {finding.current_behaviour or '-'}",
+        f"- What should happen: {finding.expected_behaviour or '-'}",
     ]
 
 

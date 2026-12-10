@@ -146,6 +146,20 @@ def test_a_finding_without_a_decision_is_kept_as_found(root: Path) -> None:
     assert checked.kept == (second,)
 
 
+def test_the_model_sees_what_a_design_finding_should_match(root: Path) -> None:
+    # The double-check judges a design-fit finding against the code it names (#24).
+    finding = make_finding(
+        file="src/cart.py",
+        line=20,
+        category=Category.DESIGN_FIT,
+        severity=Severity.MEDIUM,
+        follows="src/orders.py:7 logs with log.info()",
+    )
+    model = FakeChatModel([double_check(True, severity="medium")])
+    check(model, root, finding)
+    assert "Should match: src/orders.py:7 logs with log.info()" in model.calls[0].user
+
+
 def test_the_model_sees_the_finding_its_code_and_the_change(root: Path) -> None:
     model = FakeChatModel([double_check(True)])
     check(model, root, make_finding(file="src/cart.py", line=20))

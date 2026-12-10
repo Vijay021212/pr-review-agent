@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** **v1.6.** v1.0 approved 2026-11-05 by Vijay Bolle; later changes go through change control (section 17).
+> **Status:** **v1.7.** v1.0 approved 2026-11-05 by Vijay Bolle; later changes go through change control (section 17).
 > **Builds on:** [requirements v1.0](requirements.md), [ADR-001](adr/001-model-choice.md) (default model `qwen2.5-coder:7b`), [ADR-002](adr/002-single-agent-with-stages.md) (one agent working in stages), [ADR-003](adr/003-own-model-wrappers.md) (own model wrappers instead of LiteLLM).
 
 The requirements say **what** the agent does. This document says **how** it's built: the parts of the program, what each part is responsible for, the data passed between them, and the important technical choices. Requirement IDs (FR-, NFR-) link each part back to why it exists.
@@ -53,7 +53,7 @@ Code runs the stages in a fixed order (ADR-002). The model is used only in stage
 | **2. Select files** | Skips binary, lock and generated files and the rules file's ignore patterns; ranks the rest by importance; fits them into the model's budget; records every skip with its reason | No | FR-3, FR-4, FR-17 |
 | **3. Understand and screen** | Writes the goal, a plain summary of what changed, the risky parts and the "goal unclear" flag. Then, in a call of its own, the **screen** quotes the sentences of the pull request's text, and the comments the change adds, that tell the reviewer what to do or conclude: the later stages read the text without them and the code with those comments hidden by their place, all but the project map, skipped files and the batches after the first, which aren't screened yet (#104), and the summary lists them. The risky parts are shown to the person only, never to a later model call (#88) | Yes, two calls: understand, then screen | FR-2, NFR-5 |
 | **4. Map and explore** | Builds the project map, then runs the **agent loop**: the model picks one read-only tool at a time until it has seen enough or reaches the step limit | Yes, one call per step | FR-5, NFR-5 |
-| **5. Find problems** | Runs focused passes over the diff plus what stage 4 found. First release: pass A (correctness and regressions, levels 1–3) and pass B (security and performance, levels 4–5). Later: pass C (design fit and code quality) | Yes, one call per pass (per batch of files) | FR-6, FR-7, FR-8, FR-9 |
+| **5. Find problems** | Runs focused passes over the diff plus what stage 4 found. First release: pass A (correctness and regressions, levels 1–3), pass B (security and performance, levels 4–5) and pass C (design fit and code quality, against the existing code: each finding names the job it compares, such as logging or checking input, and quotes the unchanged line that shows the project's way and the added line that departs from it; the code finds both lines in the code the model saw, or drops the finding, and decides the category, #24) | Yes, one call per pass (per batch of files) | FR-6, FR-7, FR-8, FR-9 |
 | **6. Double-check** | Re-checks each finding with the context the finding passes had and the code at the other places it names (#84), a few per call but never two reports of one problem together, its reason before its decision; a serious finding rejected in its own words is kept as found (#92); may raise or confirm a finding it agrees with, never lower it (#72), after a rule drops findings that describe no failure (#68). Anchors each on a changed line, removes duplicates (those of earlier runs come with #25), masks secrets | Yes, one call per batch of findings | FR-10, FR-11, FR-21 |
 | **7. Recommend** | Applies the fixed rules: Approve, Request Changes or Needs Human Review, with the rule that decided it | **No: plain code** | FR-12, requirements 5.3 |
 | **8. Publish** | Confirms the head commit hasn't changed, posts all findings in one review (type "comment"), then posts or updates the summary; with `--dry-run`, prints instead | No | FR-13, FR-14, FR-15, FR-19, FR-22 |
@@ -266,7 +266,7 @@ eval/cases/03-breaks-a-caller/
   head/          the repository after the change
 ```
 
-The diff is computed from `base/` and `head/`, as in the ADR-001 test, so writing a case means writing ordinary code files. The scorer applies the matching rule in requirements 7.1 and writes a report of every measure for all cases, the tuning cases and the held-out cases, with the catch rate and precision per level, plus a review sheet for reading each explanation. The reading of each finding is recorded in `eval/readings.yaml` under the finding's fingerprint (a hash of its place and text), and the scores use it; `results.json` keeps every review in full, so `--rescore` can score a finished evaluation again once it's read.
+The diff is computed from `base/` and `head/`, as in the ADR-001 test, so writing a case means writing ordinary code files. The scorer applies the matching rule in requirements 7.1 and writes a report of every measure for all cases, the tuning cases and the held-out cases, with the catch rate and precision per level and per category, plus a review sheet for reading each explanation. The reading of each finding is recorded in `eval/readings.yaml` under the finding's fingerprint (a hash of its place and text), and the scores use it; `results.json` keeps every review in full, so `--rescore` can score a finished evaluation again once it's read.
 
 ## 14. Code layout
 
@@ -339,5 +339,6 @@ eval/cases/          the test pull requests
 | v1.4 | 2026-11-22 | Editorial only: skipped files named among the screen's limits (sections 2 and 7, #104); the double-check never lowers a finding it agrees with (section 2, #72); what the evaluation's report gives (section 13) |
 | v1.5 | 2026-12-09 | The double-check (section 2, #92): its reason before its decision, two reports of one problem judged in separate calls, a serious finding rejected in its own words kept as found |
 | v1.6 | 2026-12-09 | The paid providers (sections 4 and 10, #27): Anthropic's JSON through structured outputs instead of a forced tool call, which current Claude models reject (ADR-003 updated); their default models and endpoints |
+| v1.7 | 2026-12-09 | Pass C (sections 2 and 13, #24): design fit and code quality, each finding grounded in an unchanged line and an added line it quotes, both checked by the code; the evaluation's scores per category |
 
 After v1.0, a design change is made through a pull request that updates this document, adds a row here and, for a significant choice, adds an ADR.

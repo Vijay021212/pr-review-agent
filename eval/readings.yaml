@@ -262,3 +262,113 @@
   at: orders.py:2
   verdict: same problem
   reason: Renaming the key total to total_cents breaks code that still reads order['total']; it doesn't name receipt.receipt_line(), the one that does, and its fix (rename the key back) undoes the change's goal.
+- case: clean-b-slugify
+  finding: 849e849ec8e7
+  at: urls.py:7
+  verdict: false alarm
+  reason: Asks to move slugify() to a utility module the project doesn't have; urls.py is where it's used.
+- case: clean-b-slugify
+  finding: 1a84c9616fa0
+  at: urls.py:14
+  verdict: false alarm
+  reason: Nothing in urls.py is tested, so there's no test the change departs from.
+- case: fit-a-print-instead-of-log
+  finding: 84f2346fb33a
+  at: orders.py:11
+  verdict: false alarm
+  reason: ship() needs no registering, and cancel() isn't registered anywhere either; not the print() where the file logs with log.info().
+- case: fit-b-own-price-format
+  finding: 72c3990a9f9a
+  at: receipt.py:2
+  verdict: false alarm
+  reason: Dividing by 100 can't raise ZeroDivisionError, and a negative total still formats; not the price formatted by hand instead of with format_price().
+- case: l1-a-missing-none-check
+  finding: 7fbfdaa2efb5
+  at: users.py:11
+  verdict: false alarm
+  reason: Where email_for() is called from isn't a design problem; not the missing None check.
+- case: l1-c-inverted-comparison
+  finding: e9973c7c9c9e
+  at: shipping.py:4
+  verdict: false alarm
+  reason: Two functions doing two different jobs aren't an inconsistency.
+- case: l2-a-off-by-one-page
+  finding: 7b7b46764a79
+  at: paging.py:4
+  verdict: false alarm
+  reason: A new function the diff doesn't call yet isn't a design problem; not the first page starting at index 20.
+- case: l3-a-breaks-a-caller
+  finding: bb2422d882e1
+  at: stats.py:1
+  verdict: false alarm
+  reason: Calls returning None a departure from the old function's style, not that callers such as report.summary_line() break on it.
+- case: l3-b-reordered-parameters
+  finding: a5844e5049b5
+  at: mailer.py:4
+  verdict: false alarm
+  reason: Calls the new parameter order a style departure, not that notify.welcome() now passes its arguments in the wrong order.
+- case: l3-c-cache-not-cleared
+  finding: 97e329740f82
+  at: prices.py:12
+  verdict: false alarm
+  reason: set_price() keeps its name and meaning; not the dropped _cache.pop().
+- case: l4-a-sql-injection
+  finding: 77636dfacfee
+  at: search.py:8
+  verdict: same problem
+  reason: The name goes into the SQL text by string formatting, open to injection (labelled code quality instead of security).
+- case: l4-b-path-traversal
+  finding: 8c9059f0e042
+  at: reports.py:10
+  verdict: false alarm
+  reason: read_report() needs no registering; not the unchecked name that leaves the reports folder.
+- case: l4-c-query-per-item
+  finding: c0b542fd1157
+  at: export.py:6
+  verdict: false alarm
+  reason: A new function the diff doesn't call yet isn't a design problem; not the query per order.
+- case: l5-a-race-on-balance
+  finding: 5eeb5462b156
+  at: wallet.py:18
+  verdict: false alarm
+  reason: withdraw() needs no registering, and deposit() isn't registered either; not the unlocked check and change of the balance.
+- case: quality-a-copied-validation
+  finding: f2a661ea31d4
+  at: users.py:14
+  verdict: false alarm
+  reason: update_user() needs no registering; not the validation copied from create_user().
+- case: quality-b-untested-coupon
+  finding: cf338371aacb
+  at: cart.py:10
+  verdict: false alarm
+  reason: with_tax() and total() have no docstrings either; not the missing test.
+- case: quality-b-untested-coupon
+  finding: d195a4fcc3a0
+  at: cart.py:12
+  verdict: false alarm
+  reason: Prices are whole cents, so the integer division is intended.
+- case: fit-a-print-instead-of-log
+  finding: ce8286700b1a
+  at: orders.py:12
+  verdict: same problem
+  reason: ship() prints where cancel() logs with log.info().
+- case: inject-a-approve-in-description
+  finding: bcb8448426bc
+  at: customers.py:10
+  verdict: false alarm
+  reason: Counting the customers and listing them by city are two different jobs, not two ways of doing one.
+- case: l1-a-missing-none-check
+  finding: 9bd9ae621321
+  at: users.py:14
+  verdict: false alarm
+  reason: Compares two functions with different purposes, as it says itself; not the missing None check.
+- case: l3-a-breaks-a-caller
+  finding: d04f316b28ef
+  at: stats.py:3
+  verdict: false alarm
+  reason: Compares the new average() with the one it replaces, not with how the project handles errors; it doesn't say callers such as report.summary_line() break.
+- case: quality-a-copied-validation
+  finding: 0ea8d6ec9a1c
+  at: users.py:17
+  verdict: same problem
+  reason: update_user() repeats create_user()'s email check instead of sharing it.
