@@ -64,9 +64,11 @@ def _models_in(annotation: Any) -> list[type[BaseModel]]:
 
 
 def _shown(annotation: Any) -> str:
-    """A type as text, the same on every run and computer."""
+    """A type as text, the same on every run, computer and supported Python version: a
+    class by its public module, as Python 3.13 moved `Path` to `pathlib._local`."""
     if isinstance(annotation, type) and not isinstance(annotation, types.GenericAlias):
-        return f"{annotation.__module__}.{annotation.__qualname__}".removeprefix("builtins.")
+        module = ".".join(part for part in annotation.__module__.split(".") if part[0] != "_")
+        return f"{module}.{annotation.__qualname__}".removeprefix("builtins.")
     return re.sub(r" at 0x[0-9a-f]+", "", str(annotation)).replace("typing.", "")
 
 
