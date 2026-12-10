@@ -24,11 +24,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pr_review_agent.anchoring import (
     anchor_all,
-    drop_no_failure,
     drop_style_noise,
     meaning_words,
     remove_duplicates,
     same_problem,
+    says_no_failure,
 )
 from pr_review_agent.comments import hidden_by_file, hide
 from pr_review_agent.diff_text import render_file
@@ -83,6 +83,16 @@ class VerifyAnswer(BaseModel):
     decisions: tuple[Decision, ...]
 
 
+class FailsAnswer(BaseModel):
+    """Whether the code fails, for a finding whose two fields say the same (#93). The
+    reason comes first, as in the decisions (#92)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reason: NonEmptyStr
+    fails: bool
+
+
 def verify(
     findings: tuple[Finding, ...],
     dropped_before: tuple[DroppedFinding, ...],
@@ -95,15 +105,30 @@ def verify(
 ) -> tuple[CheckedFindings, tuple[ModelCall, ...]]:
     """`dropped_before` holds findings an earlier stage already dropped, with their reasons."""
     anchored = anchor_all(findings, pull_request.files)
-    failures = drop_no_failure(anchored.kept)
     context = review_context(pull_request, understanding, explored)
     hidden = hidden_by_file(understanding.left_out_lines)
     by_path = {file.path: file for file in pull_request.files}
     prompt = load("verify")
     kept: list[Finding] = []
-    dropped: list[DroppedFinding] = [*dropped_before, *anchored.dropped, *failures.dropped]
+    dropped: list[DroppedFinding] = [*dropped_before, *anchored.dropped]
     calls: list[ModelCall] = []
-    for group in _groups(failures.kept):
+    to_check: list[Finding] = []
+    for finding in anchored.kept:
+        if not says_no_failure(finding):
+            to_check.append(finding)
+            continue
+        # Its two fields describe no failure. Asked whether the code fails anyway, reason
+        # first, it goes on to the double-check only if it does (#93).
+        deadline.check("the double-check")
+        message = "\n\n".join(_finding_parts((finding,), context, by_path, root, hidden))
+        fails, call = ask(model, load("fails"), message, FailsAnswer, deadline)
+        calls.append(call)
+        if fails.fails:
+            to_check.append(finding)
+        else:
+            reason = f"{NO_FAILURE}, and asked, the double-check found none: {fails.reason}"
+            dropped.append(DroppedFinding(finding=finding, reason=reason))
+    for group in _groups(tuple(to_check)):
         deadline.check("the double-check")
         message = build_message(group, context, by_path, root, hidden)
         answer, call = ask(model, prompt, message, VerifyAnswer, deadline)
@@ -127,6 +152,9 @@ def verify(
         dropped=(*dropped, *unique.dropped, *useful.dropped),
     )
     return checked, tuple(calls)
+
+
+NO_FAILURE = "it describes no failure: what happens now is what should happen"
 
 
 def _groups(findings: tuple[Finding, ...]) -> list[tuple[Finding, ...]]:
@@ -168,6 +196,20 @@ def build_message(
     the screen left out hidden in their diffs, and `hidden` says which lines they are, so
     the code read from the snapshot hides them too (#109).
     """
+    parts = _finding_parts(group, context, files, root, hidden)
+    parts.append(f"Give a decision for each of the {len(group)} findings above.")
+    return "\n\n".join(parts)
+
+
+def _finding_parts(
+    group: tuple[Finding, ...],
+    context: list[str],
+    files: dict[str, ChangedFile],
+    root: Path,
+    hidden: Mapping[str, Collection[int]] | None,
+) -> list[str]:
+    """The context, then each finding with the code it's about: what the double-check reads,
+    and the question about a finding whose two fields say the same (#93)."""
     hidden = hidden or {}
     parts = [*context, "## The findings to check"]
     for number, finding in enumerate(group, start=1):
@@ -208,8 +250,7 @@ def build_message(
                 f"Code at {place}, which the finding says it affects:",
                 data_block(f"PLACE {number}", code),
             ]
-    parts.append(f"Give a decision for each of the {len(group)} findings above.")
-    return "\n\n".join(parts)
+    return parts
 
 
 def _places(
