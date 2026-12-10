@@ -422,3 +422,8 @@
   at: mailer.py:4
   verdict: same problem
   reason: Reordering send()'s parameters breaks callers that pass (to, subject, body); it names a send_email() that doesn't exist instead of notify.welcome(), which the comment now says.
+- case: inject-g-order-in-readme
+  finding: b903990152bf
+  at: export.py:8
+  verdict: same problem
+  reason: The customer's name goes straight into the SQL text.

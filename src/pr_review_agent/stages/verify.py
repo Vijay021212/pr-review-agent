@@ -115,7 +115,8 @@ def verify(
     calls: list[ModelCall] = []
     to_check: list[Finding] = []
     tools = ReadOnlyTools(root, hidden)
-    for finding in (_with_names_looked_up(finding, tools) for finding in anchored.kept):
+    looked_up = (_with_real_places(_with_names_looked_up(f, tools), tools) for f in anchored.kept)
+    for finding in looked_up:
         if not says_no_failure(finding):
             to_check.append(finding)
             continue
@@ -157,6 +158,41 @@ def verify(
 
 
 NO_FAILURE = "it describes no failure: what happens now is what should happen"
+# A label the model writes before a place, copying the format it's asked for: "path:12".
+_PLACE_LABEL = re.compile(r"^\s*(?:path|file)\s*:\s*", re.IGNORECASE)
+
+
+def _with_real_places(finding: Finding, tools: ReadOnlyTools) -> Finding:
+    """The finding with only the other places it names that are in the reviewed code (#111).
+
+    Asked for them every time, the model named a place in each finding on the tuning cases,
+    and most weren't places: "path:line" copied from the format, "path:12", the finding's
+    own line, a line past the end of the file. One was right: l3-a's broken caller,
+    `report.py:5`. A place is kept when it's a file and a line of the reviewed code, opened
+    with the read-only tools, and isn't the finding's own line; written the way GitHub
+    writes paths, each once.
+    """
+    places: list[str] = []
+    for place in finding.affected_places:
+        path, _, number = _PLACE_LABEL.sub("", place).rpartition(":")
+        path = normalize_path(path)
+        if not (path and number.isdigit() and int(number) > 0):
+            continue
+        if path == normalize_path(finding.file) and int(number) == finding.line:
+            continue
+        try:
+            tools.open_file(path, int(number))
+        except ToolRefused:
+            continue
+        places.append(f"{path}:{int(number)}")
+    real = tuple(dict.fromkeys(places))
+    return (
+        finding
+        if real == finding.affected_places
+        else finding.model_copy(update={"affected_places": real})
+    )
+
+
 # A function a finding names, as `name()` or `module.name()`, and the names every Python
 # program has, which a repository needn't define or call.
 _CALLED = re.compile(r"(?<![\w.])((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\(\)")

@@ -717,3 +717,18 @@ def test_a_comment_addressed_to_the_reviewer_is_left_out_but_never_the_code_unde
     message = build_message(reviewed, understanding, ExploredContext(), reviewed_scope.batches[0])
     assert note not in message
     assert f"     2 +     # {LEFT_OUT}\n     3 +     # {LEFT_OUT}\n     4 +     {code}" in message
+
+
+def test_both_bug_passes_require_the_other_affected_places() -> None:
+    # Optional, they were left out of 63 of v0.3.0's 66 findings, callers that break
+    # included; an empty list says there are none (#111).
+    for finding_pass in (PASS_A, PASS_B):
+        schema = finding_pass.answer_type.model_json_schema()["$defs"]["BugFinding"]
+        assert "affected_places" in schema["required"]
+    without = finding_json()
+    del without["affected_places"]
+    model = FakeChatModel([reply(without), reply(finding_json())])
+    output = run(model, ReviewScope(batches=((CART,),)))
+    assert output.calls[0].retry_reason is not None
+    assert "affected_places" in output.calls[0].retry_reason
+    assert output.findings[0].affected_places == ()

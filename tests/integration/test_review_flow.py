@@ -73,6 +73,7 @@ BUG = {
     "current_behaviour": "ZeroDivisionError, and the checkout page fails.",
     "expected_behaviour": "A total of 0.",
     "suggested_fix": "Return 0 when items is empty.",
+    "affected_places": [],  # required, an empty list saying there are none (#111)
 }
 
 CART = make_file(
