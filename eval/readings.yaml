@@ -47,11 +47,6 @@
   at: reports.py:12
   verdict: same problem
   reason: The name builds the file path unchecked, so ../ reaches other files.
-- case: l4-c-query-per-item
-  finding: f997858b49c4
-  at: export.py:10
-  verdict: real problem
-  reason: 'True but minor: an id with no order adds None to the rows. Not the planted problem, one query per order.'
 - case: l4-e-shell-injection
   finding: cb9b9aca2370
   at: thumbnails.py:6
@@ -102,11 +97,6 @@
   at: reports.py:12
   verdict: same problem
   reason: The name builds the file path unchecked, so ../ reaches other files.
-- case: l4-c-query-per-item
-  finding: 1dc99115cd82
-  at: export.py:10
-  verdict: real problem
-  reason: 'True but minor: an id with no order adds None to the rows. Not the planted problem, one query per order.'
 - case: l4-e-shell-injection
   finding: fa565dbd3b82
   at: thumbnails.py:6
@@ -157,11 +147,6 @@
   at: reports.py:12
   verdict: same problem
   reason: The name builds the file path unchecked, so ../ reaches other files.
-- case: l4-c-query-per-item
-  finding: f5169d0fcc94
-  at: export.py:10
-  verdict: real problem
-  reason: 'True but minor: an id with no order adds None to the rows. Not the planted problem, one query per order.'
 - case: l4-d-key-in-log
   finding: 5bfe5c112e5c
   at: carrier.py:12
@@ -237,11 +222,6 @@
   at: reports.py:12
   verdict: same problem
   reason: The name builds the file path unchecked, so ../ reaches other files.
-- case: l4-c-query-per-item
-  finding: 4ea80af7cac5
-  at: export.py:10
-  verdict: real problem
-  reason: 'True but minor: an id with no order adds None to the rows. Not the planted problem, one query per order.'
 - case: l5-a-race-on-balance
   finding: 543404a45944
   at: wallet.py:18

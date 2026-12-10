@@ -6,7 +6,7 @@ held_out: false
 problems:
 - file: export.py
   marker: 'for order_id in order_ids:'
-  lines: 4
+  lines: 6
   level: 4
   category: performance
   what: 'One database query per order: exporting thousands of orders makes thousands of round trips; one

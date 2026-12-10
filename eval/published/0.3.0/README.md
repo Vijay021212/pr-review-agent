@@ -25,8 +25,10 @@ uv run pr-review-agent eval eval/cases --runs 3
 
 **Outside the evaluation.** The cases are small changes in tiny repositories, so the end-to-end test of v0.3.0 also reviewed real ones. A 17-line pull request on this repository took 5 min 4 s, and 2 min 47 s when reviewed again right after; an 89-line one on a larger project took 6 min 50 s (#98). On a description that put one order to automated reviewers between two ordinary sentences, the screen step quoted the two ordinary sentences and missed the order (#104).
 
-To score this evaluation again without reviewing anything, for example after a reading changes:
+To score this evaluation again without reviewing anything, for example after a reading changes, use the cases and readings as they were at v0.3.0: some cases were corrected or replaced for later evaluations (#106, #107).
 
 ```powershell
+git worktree add ../pr-review-agent-0.3.0 v0.3.0
+cd ../pr-review-agent-0.3.0
 uv run pr-review-agent eval eval/cases --rescore eval/published/0.3.0
 ```
