@@ -181,7 +181,7 @@ Every prompt follows the same rules:
 | `sensitive.py` | Sensitive-area matching on whole words in folder and file names | Requirements 5.3 |
 | `recommendation.py` | The recommendation rules, in order, with the reason | FR-12, 5.3 |
 | `secrets.py` | Finds secrets with known patterns (private key blocks, `AKIA...`, `ghp_...`, `sk-...`, `sk-ant-...`, `password = "..."`) and masks them as `sk-...a1b2`. **Every text that leaves the program goes through it:** comments, summary, terminal output and run log | FR-21 |
-| `anchoring.py` | Moves a finding onto a changed line when the model pointed elsewhere, and drops it if no changed line relates to it | FR-10 |
+| `anchoring.py` | Moves a finding onto a changed line when the model pointed elsewhere, and drops it if no changed line relates to it; moves one on the first line of a new function to the one added line of its body that holds the code it quotes, unless the signature is what it's about (#95) | FR-10, FR-9 |
 | `fingerprints.py` | Fingerprints and the "already posted or resolved" check | FR-11 |
 
 These are the easiest parts to test thoroughly, and they're where trust comes from: the model can be wrong, but these rules always behave the same.
