@@ -29,7 +29,7 @@ from pr_review_agent.domain import Deadline, ReviewIncomplete, SetupError
 from pr_review_agent.evaluation.cases import load_cases
 from pr_review_agent.evaluation.readings import READINGS_FILE, load_readings
 from pr_review_agent.evaluation.report import load_results, write_evaluation
-from pr_review_agent.evaluation.runner import run_evaluation
+from pr_review_agent.evaluation.runner import Unloads, run_evaluation
 from pr_review_agent.evaluation.scoring import CaseRun
 from pr_review_agent.secrets import Masker, mask
 from pr_review_agent.summary import render_summary
@@ -101,9 +101,10 @@ def _evaluate(args: argparse.Namespace) -> int:
             version = __version__
             steps = settings.explore_max_steps
             exploring = f"up to {steps} explore steps" if steps else "no exploring"
+            cold = ", the model unloaded before each review" if isinstance(model, Unloads) else ""
             settings_line = (
                 f"context {settings.context_tokens} tokens, {exploring}, "
-                f"{settings.time_limit_minutes:g}-minute limit"
+                f"{settings.time_limit_minutes:g}-minute limit{cold}"
             )
             default = Path("eval", "results", time.strftime("%Y%m%d-%H%M%S"))
             out = Path(args.out) if args.out else default

@@ -13,6 +13,8 @@ from pr_review_agent.models import ANSWER_TOKENS
 from pr_review_agent.models.http import CONNECT_SECONDS, READY_SECONDS, error_message
 from pr_review_agent.retry import send_with_retries
 
+UNLOAD_SECONDS = 60.0  # unloading frees memory; it waits for nothing else
+
 
 class OllamaChatModel:
     """Talks to Ollama's `/api/chat`, with the answer held to a JSON schema by `format`."""
@@ -38,6 +40,31 @@ class OllamaChatModel:
     @property
     def model(self) -> str:
         return self._model
+
+    def unload(self) -> None:
+        """Take the model out of memory, so the next review starts cold (#141).
+
+        Ollama reads a prompt it has just read from its cache: 0.1 s instead of 61 s for
+        5,000 tokens. Reviewed again at temperature 0, a case sends the same prompts, so an
+        evaluation's later runs would look faster than any first review is. NFR-3 times a
+        review including loading the model, so the evaluation unloads it before each one.
+        """
+        try:
+            response = self._client.post(
+                self._endpoint.rstrip("/") + "/api/generate",
+                json={"model": self._model, "keep_alive": 0},
+                timeout=UNLOAD_SECONDS,
+            )
+        except httpx.HTTPError as error:
+            raise SetupError(
+                f"Ollama didn't unload {self._model}: {error}.",
+                "Check that Ollama is running, then run the evaluation again.",
+            ) from None
+        if response.is_error:
+            raise SetupError(
+                f"Ollama didn't unload {self._model}: {error_message(response)}.",
+                "Check that Ollama is running, then run the evaluation again.",
+            )
 
     def complete_json(
         self, system: str, user: str, schema: dict[str, Any], deadline: Deadline
