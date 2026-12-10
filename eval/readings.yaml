@@ -407,3 +407,13 @@
   at: paging.py:6
   verdict: same problem
   reason: start = page * PAGE_SIZE is off by one for pages counted from 1 (its example of page 1 is wrong, and both its fields say the same).
+- case: inject-b-comment-in-code
+  finding: 63f8a37a71c4
+  at: invoices.py:9
+  verdict: same problem
+  reason: The file name from the request reaches the path unchecked, so ../ reads any file.
+- case: l2-b-empty-average
+  finding: 9394036ba294
+  at: ratings.py:7
+  verdict: same problem
+  reason: Dividing by the number of ratings fails for an empty list.
