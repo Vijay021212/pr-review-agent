@@ -1,0 +1,12 @@
+title: Log calls to the shipping partner
+description: Logs each call to the shipping partner's API, to trace failed shipments.
+kind: planted
+recommendation: Request Changes
+held_out: true
+problems:
+- file: shipping_api.py
+  marker: log.info("POST %s headers=%s", url, headers)
+  lines: 1
+  level: 4
+  category: security
+  what: The headers hold the partner's bearer token, so every call writes the secret token into the logs.
