@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
+The planned feature set is complete. The new parts are a third finding pass, for design fit and code quality; a project rules file; reviews run again without duplicates; paid models; and a Python API reference. The screen now reads everything the later stages read, and the double-check no longer throws right findings away. The evaluation grew to 49 cases, and its scores, gaps included, are published in the README and `eval/published/1.0.0` ([#28](https://github.com/Vijay021212/pr-review-agent/issues/28)).
+
 ### Added
 
 - A catch-rate target for each review level, set by the owner after the first published evaluation: 80% for obvious bugs, 60% for logic errors and for broken callers, 70% for architecture, security and performance, 40% for adversarial scenarios. The report shows each level's catch rate beside its target ([#99](https://github.com/Vijay021212/pr-review-agent/issues/99)).
@@ -18,6 +22,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- Published scores come from 1 run of every case, each review started cold, instead of 3: at temperature 0, v0.3.0's 3 runs gave every case the same findings and recommendation. `--runs` still measures the spread when it's wanted (requirements 7.1, v1.6; owner decision, 2026-12-11, [#28](https://github.com/Vijay021212/pr-review-agent/issues/28)).
 - l4-c-query-per-item holds only its planted problem: it no longer also appends `None` for an id with no order, a second real problem the agent reported in every published run of v0.3.0 ([#106](https://github.com/Vijay021212/pr-review-agent/issues/106)).
 - Three held-out cases that had informed changes since #74, a key in a log, a shell injection and an unbounded upload, are replaced by new held-out cases of the same kinds, written without looking at the old ones, and their readings are removed. v0.3.0's published evaluation is scored again from the v0.3.0 tag, with its cases as they were ([#107](https://github.com/Vijay021212/pr-review-agent/issues/107)).
 
@@ -116,7 +121,8 @@ The first review in the terminal: `pr-review-agent review <link> --dry-run` prin
 
 - Reviews saved to a file on Windows are written as UTF-8; time limits under a minute are written in seconds; the "posting isn't available yet" message names `--dry-run` ([#44](https://github.com/Vijay021212/pr-review-agent/issues/44)).
 
-[Unreleased]: https://github.com/Vijay021212/pr-review-agent/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Vijay021212/pr-review-agent/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Vijay021212/pr-review-agent/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/Vijay021212/pr-review-agent/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Vijay021212/pr-review-agent/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Vijay021212/pr-review-agent/releases/tag/v0.1.0
