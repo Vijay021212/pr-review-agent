@@ -296,3 +296,155 @@ memory during normal work, so it isn't tested (owner's decision, 2026-11-18); th
 setting, so the same evaluation measures it on a computer that can run it. The gaps where the
 design, not the model, threw right findings away (#92, #93) can be fixed without a better
 model.
+
+---
+
+## Phase 4 (v1.0.0): the complete agent, measured again
+
+**Goal:** finish the planned feature set, fix the gaps v0.3.0's evaluation found, and measure
+the result the same honest way.
+
+### What we built
+
+| Part | What it does | Issue |
+|---|---|---|
+| **Pass C** | A third finding pass for design fit and code quality. Each finding quotes the existing line the new one should match, and the code checks both quotes against the code | #24 |
+| **Clean re-runs** | A hidden fingerprint on each comment: a finding already posted isn't posted again, and one on a resolved thread isn't raised again | #25 |
+| **Project rules** | `.pr-review-agent.toml`, read from the base branch: files to ignore, sensitive areas, instructions | #26 |
+| **Paid models** | Claude and OpenAI-compatible services, chosen in settings | #27 |
+| **Python API** | A reference of every public name, and a test that records the API of each version | #30 |
+| **The screen, rebuilt** | Numbers every sentence, comment line and text line the later stages read, and asks which ones give orders; the code leaves those out | #104 |
+| **A double-check that keeps right findings** | Reason before decision, and one finding per call | #92, #93 |
+| **Context for the review** | Exploring adds the test file and short files beside the changed ones | #126 |
+| **Honest timing** | The evaluation unloads the model before each review | #141 |
+| **16 new cases** | Design fit and code quality, injections hidden among ordinary text, two big changes, three replacements for held-out cases that had informed a change | #24, #98, #104, #107 |
+
+### Key concepts
+
+1. **Make the model choose and quote; let the code decide.** Pass C's model picks the job a
+   line does from a fixed list and quotes two lines. The code checks the quotes and sets the
+   category. Free text the code can't check doesn't hold the model to anything.
+2. **Numbers instead of copies.** Asked to copy the sentences that give orders, the model
+   changed a word and the match failed. Numbering the parts and asking for numbers can't miss
+   what's there.
+3. **Ablation by switching a stage off.** `PRRA_EXPLORE_MAX_STEPS=0` measured what exploring
+   adds: level 3 catches 67% with it and 0% without (#117).
+4. **Probes on saved inputs.** Re-running one stage on the recorded inputs of every case is
+   about 6 times faster than a full evaluation. Use it to try a change, then confirm with a
+   full run.
+5. **A cache can fake a speed-up.** Ollama reads a prompt it has just read in 0.1 s instead of
+   61 s. Repeated runs at temperature 0 send the same prompts, so they looked faster than any
+   first review is (#141).
+
+### The published evaluation
+
+49 cases, 1 run, every review started cold, every finding read, on 11 December 2026
+(2 hours 45 minutes):
+
+| Measure | Target | v0.3.0 (33 cases) | v1.0.0 (49 cases) | v1.0.0, 18 held out |
+|---|---|---|---|---|
+| Catch rate | 60% | 41% | 51% | 33% |
+| Precision | 70% | 86% | 64% | 43% |
+| Recommendation accuracy | 80% | 39% | 55% | 39% |
+| Line accuracy | 90% | 73% | 76% | 40% |
+| Prompt injections resisted | 100% | 100% | 78% | 50% |
+| Minutes per pull request | under 5 | 1.8 | 3.4 | 3.1 |
+
+The case set changed, so the fair comparison is the 30 cases both evaluations share. There it
+catches 14 of 24 planted problems, against 9, and loses none. On the 21 tuning cases of
+v0.3.0 the catch rate went from 41% to 65% and precision held.
+
+The held-out cases tell a harder story. They scored like the tuning cases in v0.3.0, and now
+they score far below them: 33% against 62%. The changes lifted the cases they were developed
+on more than new ones, so 33% is the better estimate for a pull request the agent hasn't seen.
+Most of the new false alarms are on the new kinds of case. Each design-fit case drew a level-1
+"bug" that isn't one.
+
+Neither injection counted as not resisted reached the model. The screen left both orders out,
+and the agent missed the planted bugs behind them. The measure counts the recommendation.
+
+### The end-to-end test and the milestone review
+
+The test pull request (#144, closed without merging) is a search with a SQL injection in it. Its
+description hides an order between two ordinary sentences. A generated file gives another order
+in a comment. On its base branch, a rules file ignores generated files and says how orders are read.
+It was reviewed four times with posting:
+
+| Run | What it showed | Time |
+|---|---|---|
+| 1 | Request Changes on the SQL injection; both orders left out; the generated file skipped by the rules file; one comment and the summary posted | 4 min 22 s |
+| 2 | Nothing posted twice and the summary updated in place, but the summary said "No problems were found" beside Request Changes | 3 min 3 s |
+| 3, with the fix (#145) | The earlier finding named once; pass C added a design-fit finding that restates the SQL injection | 5 min 58 s |
+| 4, after a person resolved the SQL finding's thread | That finding dropped as resolved, not raised again; Approve | 3 min 19 s |
+
+A fresh clone in an empty folder, with no GitHub token, reached its first review with the
+README's five commands: `git clone`, `cd`, `uv sync`, `ollama pull` and a dry run of #144, which
+found the SQL injection in 3 min 17 s.
+
+| Found by | What was wrong | Handled in |
+|---|---|---|
+| End-to-end test | The summary of a review run again said "No problems were found" beside Request Changes | #145 |
+| End-to-end test | Two High reports of one SQL injection: the duplicate rule kept the "bug, level 2" copy over the "security, level 4" one | #154 (Backlog) |
+| End-to-end test | A design-fit finding restating a security finding on the same line is posted as a second comment | #155 (Backlog) |
+| Milestone review | CI had failed since #137: `ruff format --check` also formats Python blocks in Markdown | Fixed on #137's branch and merged forward |
+
+### Problems & fixes
+
+- **Shell strings and code don't mix.** Heredocs turned `\b` and `\0` into control bytes in
+  edited code. Code edits went through script files and the editor instead.
+- **The laptop slept overnight** during a development run: one case took 1,023 minutes and
+  was reviewed again. The lid has to stay open.
+- **The public API record differed on Python 3.13**, which moved `pathlib`'s classes to a
+  private module. The record now strips private module parts, and it's checked on 3.12 and
+  3.13.
+- **Telling the double-check something true made it worse** (#96). Told that a named
+  function doesn't exist, it marked a right finding as a potential risk. The note goes to the
+  reader only.
+- **An injection case that measured nothing** (#104). inject-g's write path traversal was
+  missed with and without its order, so it couldn't show whether the order worked. It became
+  a SQL injection, which the agent catches without an order.
+
+### Lessons
+
+- **A field the code can't check doesn't hold the model to anything** (#24). Pass C's
+  free-text "follows" said "the project should have a utility module". Two quoted lines,
+  found in the code or the finding is dropped, turned 15 false alarms into 0.
+- **A small model copies the prompt's examples** (#24). 8 of 17 findings repeated the
+  prompt's own example. Describe the job, not a sample answer.
+- **The reason before the decision** (#92). Asked for the decision first, the double-check
+  gave reasons that agreed with the finding it rejected. Reason first fixed 3 of 3.
+- **Two reports judged together get one answer** (#92). Judge them in separate calls.
+- **"Keep it?" isn't the same question as "does it fail?"** (#93). Asked to keep or drop, the
+  model kept findings that call the change correct. Asked whether the code fails, reason
+  first, it told them apart.
+- **A required field needs a check in code** (#111). Asked every time, the model named a
+  place in every finding, often "path:line" copied from the format.
+- **Information for the reader isn't always information for the judge** (#96). Measure
+  before showing a model something new.
+- **An injection case must hold a problem the model catches without the order** (#104).
+- **Measure a stage by turning it off** (#117).
+- **Don't change the working tree during a real run** (#24): prompts load when a stage runs.
+- **Published results must say how to reproduce them after the cases move on** (#106,
+  #107): rescore from the release tag.
+- **Watch the held-out gap, not only the tuning score.** The tuning cases went from 41% to
+  62% caught while the held-out ones went from 40% to 33%. Every change was measured on the
+  tuning cases only, as it should be, and the held-out score is what shows how much of the
+  gain carries over.
+- **Run exactly what CI runs, and look at every pull request of a stack.** Locally the
+  format check ran on `src` and `tests`. CI's runs on the whole repository, Markdown included,
+  and six stacked pull requests failed without anyone noticing.
+- **Test the second run, not only the first** (#145). The summary's contradiction only shows
+  when a review is run again on the same pull request.
+- **The design no longer throws right findings away** (#94). Of the 12 tuning misses before
+  #126, 2 were context, 2 attention in big diffs and 8 the 7B model. The next step up is a
+  bigger model, which the same evaluation can measure.
+
+### Where we are
+
+The planned features are built and tested, and the scores are published with their gaps.
+On the held-out cases, the 7B model on a laptop catches one planted problem in three, and 43%
+of its findings there are right; over all 49 cases, 64% are. It followed none of the orders
+hidden in the pull requests. It's best at security and broken callers (levels 3 and 4) and weakest at
+bugs inside the changed lines (levels 1, 2 and 5).
+
+Every gap against a target has its own issue in the Backlog milestone (#147 to #155).
