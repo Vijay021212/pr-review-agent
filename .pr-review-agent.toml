@@ -1,0 +1,4 @@
+# Review rules for this repository's end-to-end test of v1.0.0 (#28).
+ignore = ["examples/shop/generated/**"]
+sensitive = ["examples/shop/payments/**"]
+instructions = "Money is always in cents. Orders are read through orders_store.py."
