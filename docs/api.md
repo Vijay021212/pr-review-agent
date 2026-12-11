@@ -55,7 +55,9 @@ The settings of design section 10, as a typed object. Every field can also be se
 from pr_review_agent import Settings, review_pull_request
 
 settings = Settings(model="qwen2.5-coder:7b", explore_max_steps=5, time_limit_minutes=30)
-result = review_pull_request("https://github.com/owner/repo/pull/7", settings=settings, dry_run=True)
+result = review_pull_request(
+    "https://github.com/owner/repo/pull/7", settings=settings, dry_run=True
+)
 ```
 
 ## What a review returns
@@ -79,6 +81,7 @@ What the pull request is for, written before looking for problems (FR-2): its `g
 ```python
 from pr_review_agent import Understanding
 
+
 def describe(understanding: Understanding) -> str:
     unclear = " (unclear)" if understanding.goal_unclear else ""
     return f"Goal{unclear}: {understanding.goal}"
@@ -90,6 +93,7 @@ The findings after the double-check: the ones posted (`kept`), the ones dropped 
 
 ```python
 from pr_review_agent import CheckedFindings
+
 
 def report(findings: CheckedFindings) -> None:
     print(len(findings.kept), "posted")
@@ -104,6 +108,7 @@ One problem on one line (FR-9): `file`, `line` and `side` (new or removed code),
 ```python
 from pr_review_agent import Finding
 
+
 def one_line(finding: Finding) -> str:
     return f"{finding.file}:{finding.line} [{finding.severity}, {finding.category}] {finding.explanation}"
 ```
@@ -115,8 +120,11 @@ The recommendation and why (FR-12, requirements 5.3): its `value` ("Approve", "R
 ```python
 from pr_review_agent import Recommendation
 
+
 def explain(recommendation: Recommendation) -> str:
-    return f"{recommendation.value} (rule {recommendation.rule}): " + "; ".join(recommendation.reasons)
+    return f"{recommendation.value} (rule {recommendation.rule}): " + "; ".join(
+        recommendation.reasons
+    )
 ```
 
 ### `ReviewScope`
@@ -125,6 +133,7 @@ Which changed files were reviewed, in which `batches`, and which were `skipped`,
 
 ```python
 from pr_review_agent import ReviewScope
+
 
 def gaps(scope: ReviewScope) -> list[str]:
     return [f"{skip.path}: {skip.reason}" for skip in scope.skipped]
