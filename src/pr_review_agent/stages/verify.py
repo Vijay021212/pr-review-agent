@@ -49,6 +49,7 @@ from pr_review_agent.domain import (
     Understanding,
 )
 from pr_review_agent.prompts import data_block, load, severity_definitions
+from pr_review_agent.rules import NO_RULES, ProjectRules, with_rules
 from pr_review_agent.stages import ModelCall, ask, review_context
 from pr_review_agent.tools import NO_MATCHES, ReadOnlyTools, ToolRefused, normalize_path
 
@@ -103,13 +104,15 @@ def verify(
     root: Path,
     model: ChatModel,
     deadline: Deadline,
+    rules: ProjectRules = NO_RULES,
 ) -> tuple[CheckedFindings, tuple[ModelCall, ...]]:
-    """`dropped_before` holds findings an earlier stage already dropped, with their reasons."""
+    """`dropped_before` holds findings an earlier stage already dropped, with their reasons.
+    The project's own review rules are added to the double-check's instructions (FR-17)."""
     anchored = anchor_all(findings, pull_request.files)
     context = review_context(pull_request, understanding, explored)
     hidden = hidden_by_file(understanding.left_out_lines)
     by_path = {file.path: file for file in pull_request.files}
-    prompt = load("verify")
+    prompt = with_rules(load("verify"), rules)
     kept: list[Finding] = []
     dropped: list[DroppedFinding] = [*dropped_before, *anchored.dropped]
     calls: list[ModelCall] = []

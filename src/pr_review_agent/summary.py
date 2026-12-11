@@ -17,6 +17,7 @@ from pr_review_agent.domain import (
     ToolAction,
     ToolCall,
 )
+from pr_review_agent.rules import RULES_FILE
 from pr_review_agent.secrets import Masker
 from pr_review_agent.tools import normalize_path
 from pr_review_agent.version import __version__
@@ -169,6 +170,12 @@ def _posted_earlier(result: ReviewResult) -> str:
 def _what_was_reviewed(result: ReviewResult) -> str:
     reviewed = result.scope.files
     lines = ["### What was reviewed"]
+    if any(file.path == RULES_FILE for file in result.pull_request.files):
+        # Read from the base branch, so a pull request can't change its own review (FR-17).
+        lines.append(
+            f"- **Project rules:** this pull request changes `{RULES_FILE}`; the review used "
+            "the version on the base branch, and the change applies once it's merged."
+        )
     names = ", ".join(f"`{file.path}`" for file in reviewed) or "none"
     lines.append(f"- **Reviewed ({_count(len(reviewed), 'file')}):** {names}")
     if result.scope.skipped:
