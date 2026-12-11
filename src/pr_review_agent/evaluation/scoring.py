@@ -19,6 +19,9 @@ from pr_review_agent.evaluation.readings import NO_READINGS, Reading, Readings, 
 from pr_review_agent.prompts import appears_in
 
 MATCH_DISTANCE = 3
+# The catch-rate target of each review level (requirements 7, owner decision 2026-12-11,
+# #99): what a careful reviewer should reach, not what the 7B model does.
+LEVEL_TARGETS = {1: 0.80, 2: 0.60, 3: 0.60, 4: 0.70, 5: 0.40}
 # Speed targets of requirements 7 / NFR-3: (up to this many changed lines, minutes).
 SPEED_TARGETS = ((300, 5.0), (500, 10.0))
 # What starts or ends a comment, left in a passage the screen took from one.

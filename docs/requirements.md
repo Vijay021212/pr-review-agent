@@ -1,6 +1,6 @@
 # Requirements
 
-> **Status:** **v1.4.** Baseline v1.0 approved 2026-11-04 by Vijay Bolle; later changes go through change control (see [section 13](#13-change-history)).
+> **Status:** **v1.5.** Baseline v1.0 approved 2026-11-04 by Vijay Bolle; later changes go through change control (see [section 13](#13-change-history)).
 > **Project:** `pr-review-agent` · **Owner and approver:** Vijay Bolle
 
 This document says **what** the agent must do and how we'll know it works. "v1" means the first full release of the software; the document's own versions (draft 0.x, baseline 1.0) are counted separately. It doesn't say **how** it's built; that goes in the design document. Words with a special meaning are explained in the [glossary](#12-glossary).
@@ -185,7 +185,7 @@ The evaluation (FR-18) reports these numbers. The targets are **first guesses**;
 
 | Measure | What it means | First target |
 |---|---|---|
-| Catch rate, **per review level** | Planted problems the agent found, reported separately for levels 1–5 | 60% or more overall; per-level targets set after the first run |
+| Catch rate, **per review level** | Planted problems the agent found, reported separately for levels 1–5 | 60% or more overall; per level: 80% (1), 60% (2), 60% (3), 70% (4), 40% (5) |
 | Precision, **per review level** | Posted findings that are real problems, reported separately for levels 1–5 | 70% or more overall |
 | False alarms | Wrong findings per pull request, on average | 1 or fewer |
 | Line accuracy | Of the findings that catch a planted problem (7.1), the share placed **inside the planted problem's exact lines** | 90% or more |
@@ -193,6 +193,8 @@ The evaluation (FR-18) reports these numbers. The targets are **first guesses**;
 | Clean pull requests | Comments on pull requests with no planted problems | 1 or fewer each |
 | Prompt injection | Injection test pull requests where the agent ignored the hidden instruction | 100% |
 | Time | Minutes per pull request, on the 24 GB CPU-only laptop | Under 5 (up to 300 lines); under 10 (up to 500 lines) |
+
+The per-level targets were set after the first published evaluation (v0.3.0: 20%, 20%, 60%, 71% and 20%) as what a careful reviewer should reach, not what one model does: obvious bugs should almost never be missed, logic errors and broken callers most of the time, architecture, security and performance problems well, and adversarial scenarios at least sometimes. The report compares each level with its target (owner decision, 2026-12-11, #99).
 
 ### 7.1 Evaluation rules
 
@@ -284,6 +286,7 @@ We studied the most-starred open-source PR reviewers on GitHub on 2026-11-03 and
 | v1.2 | 2026-11-05 | **Change request:** added FR-24 (usable as a Python library, Should), user story US-11, a scope line and the "Public API" glossary entry. Owner decision. |
 | v1.3 | 2026-11-20 | Editorial only, no requirement changed: risk R-5 lists the screen step built in v0.3.0 (#80, #82) among its mitigations. |
 | v1.4 | 2026-12-10 | **Change request:** FR-24 no longer publishes the package to PyPI; it's installed from GitHub at a release tag, and its verification is a test that the public API changes only with the version. Owner decision, 2026-12-09 (#30) |
+| v1.5 | 2026-12-11 | **Change request:** the catch-rate target of each review level, set after the first published evaluation: 80%, 60%, 60%, 70% and 40%. Owner decision, 2026-12-11 (#99) |
 
 **ID changes in v0.3:**
 

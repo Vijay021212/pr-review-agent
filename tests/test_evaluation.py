@@ -564,7 +564,10 @@ def test_the_report_shows_every_measure_against_its_target(tmp_path: Path) -> No
     assert "1 cases (0 held out), 1 run(s) each." in report
     assert "| Catch rate | 60% or more | 100% | 100% | 100% |" in report
     assert "| Most comments on a clean pull request | 1 or fewer | n/a | n/a | n/a |" in report
-    assert "| 2 | 100% | 100% |" in report
+    # Each level beside its own target (#99).
+    assert "| Review level | Catch rate | Target | Precision |" in report
+    assert "| 2 | 100% | 60% or more | 100% |" in report
+    assert "| 5 | n/a | 40% or more | n/a |" in report
     assert "| Category | Catch rate | Precision |" in report  # design fit and quality (#24)
     assert "| bug | 100% | 100% |" in report
     assert "| design fit | n/a | n/a |" in report
