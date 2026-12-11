@@ -384,8 +384,8 @@ found the SQL injection in 3 min 17 s.
 | Found by | What was wrong | Handled in |
 |---|---|---|
 | End-to-end test | The summary of a review run again said "No problems were found" beside Request Changes | #145 |
-| End-to-end test | Two High reports of one SQL injection: the duplicate rule kept the "bug, level 2" copy over the "security, level 4" one | A gap after v1.0.0 |
-| End-to-end test | A design-fit finding restating a security finding on the same line is posted as a second comment | A gap after v1.0.0 |
+| End-to-end test | Two High reports of one SQL injection: the duplicate rule kept the "bug, level 2" copy over the "security, level 4" one | #154 (Backlog) |
+| End-to-end test | A design-fit finding restating a security finding on the same line is posted as a second comment | #155 (Backlog) |
 | Milestone review | CI had failed since #137: `ruff format --check` also formats Python blocks in Markdown | Fixed on #137's branch and merged forward |
 
 ### Problems & fixes
@@ -446,3 +446,5 @@ On the held-out cases, the 7B model on a laptop catches one planted problem in t
 of its findings there are right; over all 49 cases, 64% are. It followed none of the orders
 hidden in the pull requests. It's best at security and broken callers (levels 3 and 4) and weakest at
 bugs inside the changed lines (levels 1, 2 and 5).
+
+Every gap against a target has its own issue in the Backlog milestone (#147 to #155).

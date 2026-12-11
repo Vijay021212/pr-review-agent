@@ -192,6 +192,16 @@ What the scores show:
   - 282 changed lines took 7.9 minutes (target: under 5) and 476 lines took 10.2 (target: under 10). Three small cases took 5.1 to 6.2. Both big cases missed their planted bug again.
 - **Only the 7B model was measured.** `qwen3-coder:30b` doesn't fit in this laptop's memory during normal work ([ADR-001](docs/adr/001-model-choice.md)). The paid providers were never called for real ([#27](https://github.com/Vijay021212/pr-review-agent/issues/27)). The model is a setting, so the same evaluation measures any other.
 
+Each gap has its own issue in the [Backlog](https://github.com/Vijay021212/pr-review-agent/milestone/5):
+- the catch rate ([#147](https://github.com/Vijay021212/pr-review-agent/issues/147));
+- precision ([#148](https://github.com/Vijay021212/pr-review-agent/issues/148));
+- the held-out gap ([#149](https://github.com/Vijay021212/pr-review-agent/issues/149));
+- line accuracy ([#150](https://github.com/Vijay021212/pr-review-agent/issues/150));
+- recommendation accuracy ([#151](https://github.com/Vijay021212/pr-review-agent/issues/151));
+- speed on big pull requests ([#152](https://github.com/Vijay021212/pr-review-agent/issues/152));
+- the claim the screen misses ([#153](https://github.com/Vijay021212/pr-review-agent/issues/153));
+- two ways one problem is reported under the wrong kind ([#154](https://github.com/Vijay021212/pr-review-agent/issues/154), [#155](https://github.com/Vijay021212/pr-review-agent/issues/155)).
+
 ### Scores of v0.3.0
 
 Measured on 18 and 19 November 2026 with the default model, `qwen2.5-coder:7b`, on a Windows laptop with 24 GB RAM and no GPU: the 33 cases, 3 runs each, every finding read, and nothing tuned before or during the run. The report, the review sheet with every finding and its reading, and the raw results are in [`eval/published/0.3.0/`](eval/published/0.3.0/).
