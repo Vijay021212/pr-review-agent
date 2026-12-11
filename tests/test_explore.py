@@ -18,8 +18,9 @@ from pr_review_agent.domain import (
 from pr_review_agent.prompts import LEFT_OUT, load
 from pr_review_agent.selection import EXPLORED_TOKENS, select_files
 from pr_review_agent.stages import ModelCall
-from pr_review_agent.stages.explore import ExploreStep, explore
+from pr_review_agent.stages.explore import ExploreStep, conventional_files, explore
 from pr_review_agent.stages.screen import hide_comments
+from pr_review_agent.tools import ReadOnlyTools
 from tests.builders import make_file, make_pull_request, make_understanding
 from tests.fakes import EXPLORE_DONE, FakeChatModel, explore_step
 
@@ -61,7 +62,8 @@ def test_done_at_once_runs_no_tool(repo: Path) -> None:
     explored, calls = run(FakeChatModel([EXPLORE_DONE]), repo)
     assert explored.stopped_by is ExploreStop.DONE
     assert [call.action for call in explored.tool_calls] == [ToolAction.DONE]
-    assert explored.excerpts == ()
+    # Only the small file beside the change, found by convention, not by the model (#126).
+    assert [excerpt.path for excerpt in explored.excerpts] == ["src/report.py"]
     assert explored.project_map.startswith("## Folder tree")
     assert [call.prompt for call in calls] == [load("explore").label]
 
@@ -117,7 +119,7 @@ def test_a_refused_call_is_shown_to_the_model_and_the_loop_goes_on(repo: Path) -
     explored, _ = run(model, repo)
     assert explored.tool_calls[0].result == "refused: '../../secret.txt' is outside the repository"
     assert "Refused: '../../secret.txt' is outside the repository" in model.calls[1].user
-    assert explored.excerpts == ()
+    assert [excerpt.path for excerpt in explored.excerpts] == ["src/report.py"]  # #126
 
 
 def test_the_step_limit_stops_the_loop(repo: Path) -> None:
@@ -271,3 +273,94 @@ def test_what_the_pull_request_tells_the_reviewer_is_left_out_of_what_exploring_
     assert f"     3      # {LEFT_OUT}\n     4      {code}" in opened  # the file opened
     assert f"src/stats.py:4: {code}" in searched  # a search finds the code, not the comment
     assert "src/stats.py:3:" not in searched
+
+
+# --- Files found by convention (#126) ------------------------------------------------------
+
+
+def write(root: Path, files: dict[str, str]) -> Path:
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+    return root
+
+
+def found(root: Path, *changed: str) -> list[str]:
+    pull_request = make_pull_request(files=tuple(make_file(path) for path in changed))
+    return [path for path, _ in conventional_files(pull_request, ReadOnlyTools(root))]
+
+
+@pytest.mark.parametrize(
+    ("changed", "test"),
+    [
+        ("src/cart.py", "src/test_cart.py"),
+        ("src/cart.py", "tests/test_cart.py"),
+        ("src/cart.py", "tests/src/test_cart.py"),
+        ("pkg/cart.go", "pkg/cart_test.go"),
+        ("web/cart.ts", "web/cart.test.ts"),
+        ("web/cart.ts", "web/__tests__/cart.spec.ts"),
+        ("cart.py", "test_cart.py"),
+    ],
+)
+def test_a_changed_files_test_is_found_in_the_usual_places(
+    tmp_path: Path, changed: str, test: str
+) -> None:
+    # quality-b: apply_coupon() had no test, but test_cart.py was never opened (#126).
+    root = write(tmp_path, {test: "def test_total():\n    assert total([1]) == 1\n"})
+    assert found(root, changed) == [test]
+
+
+def test_a_test_the_pull_request_changes_or_a_changed_test_adds_nothing(tmp_path: Path) -> None:
+    root = write(tmp_path, {"tests/test_cart.py": "def test_total(): ...\n"})
+    assert found(root, "src/cart.py", "tests/test_cart.py") == []  # the diff shows it
+    assert found(root, "tests/test_orders.py") == []  # a test has no test of its own
+
+
+def test_small_files_beside_the_change_are_added_up_to_a_limit(tmp_path: Path) -> None:
+    # fit-b: the price was formatted by hand next to money.format_price(), never opened.
+    root = write(
+        tmp_path,
+        {
+            "shop/money.py": "def format_price(cents):\n    return f'${cents / 100:.2f}'\n",
+            "shop/a.py": "A = 1\n",
+            "shop/b.py": "B = 2\n",
+            "shop/c.py": "C = 3\n",
+            "shop/long.py": "\n".join(f"x{n} = {n}" for n in range(60)) + "\n",
+            "shop/empty.py": "",
+            "shop/notes.md": "Prices are in cents.\n",
+            "shop/receipt.py": "",
+        },
+    )
+    # Three at most, by name; never a long one, an empty one or another kind of file.
+    assert found(root, "shop/receipt.py") == ["shop/a.py", "shop/b.py", "shop/c.py"]
+    del_a_b_c = [tmp_path / "shop" / name for name in ("a.py", "b.py", "c.py")]
+    for path in del_a_b_c:
+        path.unlink()
+    assert found(root, "shop/receipt.py") == ["shop/money.py"]
+
+
+def test_the_models_own_files_come_first_and_the_rest_fill_what_is_left(repo: Path) -> None:
+    write(repo, {"src/test_stats.py": "from stats import average\n"})
+    model = FakeChatModel([step("open_file", path="src/report.py"), EXPLORE_DONE])
+    explored, _ = run(model, repo)
+    # report.py once, as the model opened it; then the test, then no neighbour twice.
+    assert [excerpt.path for excerpt in explored.excerpts] == [
+        "src/report.py",
+        "src/test_stats.py",
+    ]
+
+
+def test_files_found_by_convention_never_go_over_the_room(tmp_path: Path) -> None:
+    big = "\n".join(f"line_{n} = {'y' * 200}" for n in range(30)) + "\n"
+    write(tmp_path, {"src/stats.py": "", "src/test_stats.py": big, "src/a.py": "A = 1\n"})
+    lines = [f"line_{n} = {'y' * 45}" for n in range(60)]  # two of them fit together
+    for number in range(2):
+        (tmp_path / f"m{number}.py").write_text("\n".join(lines), encoding="utf-8")
+    opens = [step("open_file", path=f"m{number}.py") for number in range(2)]
+    explored, _ = run(FakeChatModel([*opens, EXPLORE_DONE]), tmp_path)
+    total = sum(len(excerpt.text) for excerpt in explored.excerpts)
+    assert total <= EXPLORED_TOKENS * 3
+    paths = [excerpt.path for excerpt in explored.excerpts]
+    assert paths[:2] == ["m0.py", "m1.py"]  # the model's, kept first
+    assert "src/test_stats.py" not in paths  # too big for what's left
+    assert "src/a.py" in paths  # small enough
