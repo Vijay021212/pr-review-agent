@@ -246,7 +246,10 @@ def test_dropped_and_repeated_findings_are_explained() -> None:
     text = summary(findings=findings)
     assert "### Findings dropped (1)" in text
     assert "- `src/claims.py` line 42: The caller already checks for None." in text
-    assert "**Not repeated:** 1 finding was already posted" in text
+    # A finding posted earlier is named once, under the findings, not again here (#145).
+    assert text.count("line 42") == 1
+    assert "Not repeated" not in text
+    assert "**Posted in an earlier review, so not posted again (1):**" in text
 
 
 def test_the_footer_names_the_model_provider_prompts_and_time() -> None:
@@ -348,8 +351,25 @@ def test_the_summary_names_findings_posted_earlier_and_not_again() -> None:
     earlier = make_finding(file="src/orders.py", line=10)
     result = make_result(findings=CheckedFindings(repeated=(earlier,)))
     text = render_summary(result, Masker())
-    assert "No problems were found in the checks performed." in text
+    # The earlier finding still decides the recommendation, so the review did find a
+    # problem: only none new (#145).
+    assert "### Findings\n\nNo new problems were found.\n\n**Posted in an earlier review" in text
+    assert "No problems were found" not in text
     assert (
         "**Posted in an earlier review, so not posted again (1):** `src/orders.py` line 10 "
         "(High). They still count for the recommendation." in text
     )
+    assert text.count("`src/orders.py` line 10") == 1
+
+
+def test_new_and_earlier_findings_are_listed_apart() -> None:
+    new = make_finding(file="src/orders.py", line=10)
+    earlier = make_finding(file="src/orders.py", line=20)
+    result = make_result(findings=CheckedFindings(kept=(new,), repeated=(earlier,)))
+    text = render_summary(result, Masker())
+    assert "### Findings (1, shown as comments on their lines)" in text
+    assert "| `src/orders.py` line 10 |" in text
+    assert "| `src/orders.py` line 20 |" not in text
+    assert "not posted again (1):** `src/orders.py` line 20 (High)" in text
+    assert "No new problems" not in text
+    assert "No problems were found" not in text
