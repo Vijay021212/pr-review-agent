@@ -199,3 +199,10 @@ def test_rule_3_low_findings_and_medium_maintainability_still_approve(kept: Find
 def test_the_same_findings_always_give_the_same_recommendation() -> None:
     kept = (finding(Severity.MEDIUM, file="b.py", line=2), finding(Severity.LOW))
     assert decide(*kept) == decide(*kept)
+
+
+def test_a_finding_posted_earlier_and_still_open_still_counts() -> None:
+    # Not posted again, but the problem is still there (FR-11, #25).
+    earlier = finding(Severity.HIGH)
+    decided = recommend(CheckedFindings(repeated=(earlier,)), ReviewScope(), CLEAR, ())
+    assert decided.value is RecommendationValue.REQUEST_CHANGES
