@@ -117,3 +117,31 @@ def test_other_errors_stop_the_review_with_ollamas_message(
 def test_it_reports_its_provider_and_model() -> None:
     model = make_model(lambda request: httpx.Response(200))
     assert (model.provider, model.model) == ("ollama", "qwen2.5-coder:7b")
+
+
+# --- Unloading the model between evaluation reviews (#141) ------------------------------
+
+
+def test_unloading_asks_ollama_to_keep_the_model_no_longer() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"done": True, "done_reason": "unload"})
+
+    make_model(handler).unload()
+    (request,) = requests
+    assert (request.method, request.url.path) == ("POST", "/api/generate")
+    assert json.loads(request.content) == {"model": "qwen2.5-coder:7b", "keep_alive": 0}
+
+
+def test_an_unload_ollama_refuses_or_cant_get_stops_the_evaluation() -> None:
+    refused = make_model(lambda request: httpx.Response(500, json={"error": "busy"}))
+    with pytest.raises(SetupError, match=r"Ollama didn't unload qwen2.5-coder:7b: busy"):
+        refused.unload()
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    with pytest.raises(SetupError, match="Check that Ollama is running"):
+        make_model(unreachable).unload()

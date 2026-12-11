@@ -1358,3 +1358,42 @@ def test_a_case_s_rules_file_is_the_one_in_its_base_folder(tmp_path: Path) -> No
 def test_an_evaluation_has_no_earlier_review(tmp_path: Path) -> None:
     case = load_case(write_case(tmp_path, "c"))
     assert FixtureGitHub(case).posted_findings(case.pull_request.ref, Deadline(60)) == ()
+
+
+class UnloadingModel(FakeChatModel):
+    """A local model: unloading is recorded among its calls (#141)."""
+
+    def __init__(self, replies: list[str]) -> None:
+        super().__init__(replies)
+        self.unloads: list[int] = []  # how many calls had been made at each unload
+
+    def unload(self) -> None:
+        self.unloads.append(len(self.calls))
+
+
+def one_clean_review() -> list[str]:
+    nothing = '{"findings": []}'
+    return [UNDERSTANDING, NOTHING_TO_SCREEN, EXPLORE_DONE, nothing, nothing, nothing]
+
+
+def test_a_local_model_is_unloaded_before_each_review(tmp_path: Path) -> None:
+    # A review run again would otherwise read its prompts from Ollama's cache (#141).
+    write_case(tmp_path / "cases", "c")
+    model = UnloadingModel(one_clean_review() * 2)
+    run_evaluation(load_cases(tmp_path / "cases"), model, Settings(), runs=2)
+    assert model.unloads == [0, 6]  # before the first review's first call, and the second's
+
+
+def test_an_evaluation_with_a_local_model_says_it_was_unloaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_case(tmp_path / "cases", "c")
+    model = UnloadingModel(one_clean_review())
+    monkeypatch.setattr("pr_review_agent.factory.build_model", lambda settings: model)
+    out = tmp_path / "out"
+    assert cli.main(["eval", str(tmp_path / "cases"), "--out", str(out)]) == 0
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert results["settings"] == (
+        "context 16384 tokens, up to 10 explore steps, 20-minute limit, "
+        "the model unloaded before each review"
+    )
