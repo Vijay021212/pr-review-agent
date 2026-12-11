@@ -250,7 +250,7 @@ result = review_pull_request(link, settings=Settings(provider="anthropic", model
 | `SetupError` | Bad input or a setup problem; the command line turns it into exit code `2` |
 | `ReviewIncomplete` | The review couldn't be completed (NFR-4); the command line turns it into exit code `1` |
 
-**The public API is exactly what `pr_review_agent/__init__.py` exports.** Everything else is internal and can change in any release. The package ships a `py.typed` marker, so type checkers in other projects see our types. The PyPI package name is decided before the first PyPI release, because `pr-review-agent` is already taken there; the import name stays `pr_review_agent`.
+**The public API is exactly what `pr_review_agent/__init__.py` exports.** Everything else is internal and can change in any release. The package ships a `py.typed` marker, so type checkers in other projects see our types. The package is installed from GitHub at a release tag, not from PyPI (owner's decision, 2026-12-09, #30). [docs/api.md](api.md) documents every public name with an example, and a test records the public API per version and fails when it changes without a new version.
 
 ## 13. Evaluation (FR-18)
 
