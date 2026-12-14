@@ -57,6 +57,9 @@ class BugFinding(Finding):
     trigger: NonEmptyStr
     current_behaviour: NonEmptyStr
     expected_behaviour: NonEmptyStr
+    # Required too, an empty list saying there are none: optional, it was left out of 63 of
+    # v0.3.0's 66 findings, the ones about a change that breaks its callers included (#111).
+    affected_places: tuple[NonEmptyStr, ...]
 
 
 class BugFindingsAnswer(FindingsAnswer):

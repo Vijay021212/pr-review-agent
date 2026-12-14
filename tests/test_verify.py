@@ -444,10 +444,11 @@ def test_the_code_at_the_other_places_a_finding_names_is_shown(root: Path) -> No
     ],
 )
 def test_a_place_the_tools_refuse_or_already_shown_is_left_out(root: Path, place: str) -> None:
+    # The message's own guard, behind the check of #111 that keeps only real places: the
+    # places are the model's words, so they're read through the read-only tools.
     finding = make_finding(file="src/cart.py", line=20, affected_places=(place,))
-    model = FakeChatModel([double_check(True)])
-    check(model, root, finding)
-    assert "which the finding says it affects" not in model.calls[0].user
+    message = build_message((finding,), [], {}, root)
+    assert "which the finding says it affects" not in message
 
 
 COPIED = (
@@ -517,3 +518,30 @@ def test_a_finding_whose_functions_are_all_in_the_code_names_none_missing(root: 
     finding = make_finding(file="src/cart.py", line=20, explanation="`welcome()` breaks.")
     checked, _ = check(FakeChatModel([double_check(True)]), root, finding)
     assert checked.kept[0].not_found == ()
+
+
+# --- The other places a finding names (#111) ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("places", "kept"),
+    [
+        # A caller in another file, as l3-a's finding named it.
+        (("src/report.py:2",), ("src/report.py:2",)),
+        # The label copied from the format, and a leading "./", are left out of the place.
+        (("path:src/report.py:2", "./src/report.py:2"), ("src/report.py:2",)),
+        # Not a place: the format itself, no file, no line, a line past the end.
+        (("path:line", "path:12", "src/report.py", "src/report.py:99"), ()),
+        # The finding's own line.
+        (("src/cart.py:20",), ()),
+        # Another line of its own file is another place.
+        (("src/cart.py:5",), ("src/cart.py:5",)),
+    ],
+)
+def test_only_the_other_places_in_the_code_are_kept(
+    root: Path, places: tuple[str, ...], kept: tuple[str, ...]
+) -> None:
+    (root / "src" / "report.py").write_text("import cart\nx = cart.total()\n", encoding="utf-8")
+    finding = make_finding(file="src/cart.py", line=20, affected_places=places)
+    checked, _ = check(FakeChatModel([double_check(True)]), root, finding)
+    assert checked.kept[0].affected_places == kept
