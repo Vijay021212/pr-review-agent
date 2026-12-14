@@ -463,6 +463,19 @@ class Understanding(UnderstandingAnswer):
         return data
 
 
+# What a step's result says when its tool wasn't carried out: the explore stage's repeat
+# guard writes the first, the tools the second, followed by why. Defined once here, so the
+# summary can tell the steps that ran from the ones that didn't (#116).
+STEP_REPEATED = "repeated, not run again"
+STEP_REFUSED = "refused: "
+
+
+def step_ran(result: str) -> bool:
+    """Whether a step whose result reads `result` was carried out: not refused, and not a
+    repeat of a step the model had already taken (#116)."""
+    return result != STEP_REPEATED and not result.startswith(STEP_REFUSED)
+
+
 class ToolCall(_Frozen):
     """One step of the explore stage: which tool, on what, why, and what came back."""
 
@@ -470,6 +483,12 @@ class ToolCall(_Frozen):
     target: str = ""  # the path opened or listed, or the text searched for
     reason: str = ""
     result: str = ""  # a short description of the result, for the summary and the run log
+
+    @property
+    def ran(self) -> bool:
+        """Whether the tool was carried out. Read from the result, not stored: results saved
+        before keep their shape and still tell (#116)."""
+        return step_ran(self.result)
 
 
 class Excerpt(_Frozen):

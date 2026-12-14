@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from pr_review_agent.comments import hide
-from pr_review_agent.domain import ToolAction
+from pr_review_agent.domain import STEP_REFUSED, ToolAction
 
 MAX_ENTRIES = 200
 MAX_LINES = 300
@@ -60,7 +60,7 @@ class ReadOnlyTools:
                 return self.search(target)
             raise ToolRefused(f"{action} isn't a tool")
         except ToolRefused as refused:
-            return ToolResult(output=f"Refused: {refused}", summary=f"refused: {refused}")
+            return ToolResult(output=f"Refused: {refused}", summary=f"{STEP_REFUSED}{refused}")
 
     def list_dir(self, path: str = "") -> ToolResult:
         folder = self._resolve(path)

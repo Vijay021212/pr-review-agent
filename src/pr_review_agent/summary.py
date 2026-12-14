@@ -8,13 +8,16 @@ appears in the output (FR-21).
 from __future__ import annotations
 
 from pr_review_agent.domain import (
+    STEP_REPEATED,
     ExploreStop,
     Finding,
     GoalSource,
     ReviewResult,
     ToolAction,
+    ToolCall,
 )
 from pr_review_agent.secrets import Masker
+from pr_review_agent.tools import normalize_path
 from pr_review_agent.version import __version__
 
 SUMMARY_MARKER = "<!-- pr-review-agent:summary -->"
@@ -152,15 +155,36 @@ def _what_was_reviewed(result: ReviewResult) -> str:
     if explored.stopped_by is None:
         lines.append("- **Related code:** not explored.")
     else:
-        opened = [c.target for c in explored.tool_calls if c.action is ToolAction.OPEN_FILE]
-        searched = [c.target for c in explored.tool_calls if c.action is ToolAction.SEARCH]
+        steps = [call for call in explored.tool_calls if call.action is not ToolAction.DONE]
+        # Only the steps that ran (FR-14): a repeat wasn't run again, and a refused step read
+        # nothing. A file opened twice, or written two ways, is one file (#116).
+        ran = [call for call in steps if call.ran]
+        opened = dict.fromkeys(
+            normalize_path(call.target) for call in ran if call.action is ToolAction.OPEN_FILE
+        )
+        searched = [call.target for call in ran if call.action is ToolAction.SEARCH]
         lines.append(
-            "- **Related files opened:** "
-            + (", ".join(f"`{path}`" for path in dict.fromkeys(opened)) or "none")
+            "- **Related files opened:** " + (", ".join(f"`{path}`" for path in opened) or "none")
         )
         lines.append("- **Searches:** " + (", ".join(f'"{text}"' for text in searched) or "none"))
+        not_run = _not_run(steps)
+        if not_run:
+            lines.append(f"- **Steps not run:** {not_run}")
         lines.append(f"- **Exploring stopped because** {_STOPPED_BY[explored.stopped_by]}.")
     return "\n".join(lines)
+
+
+def _not_run(steps: list[ToolCall]) -> str:
+    """How many steps weren't carried out, and why, for example "2 repeated an earlier step,
+    1 was refused"; empty when every step ran (#116)."""
+    repeated = sum(1 for call in steps if call.result == STEP_REPEATED)
+    refused = sum(1 for call in steps if not call.ran) - repeated
+    parts = []
+    if repeated:
+        parts.append(f"{repeated} repeated an earlier step")
+    if refused:
+        parts.append(f"{refused} {'was' if refused == 1 else 'were'} refused")
+    return ", ".join(parts)
 
 
 def _dropped(result: ReviewResult) -> str:

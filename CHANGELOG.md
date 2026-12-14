@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+
+- The summary lists only the explore steps that ran: each file read once, however its path was written, and each search run. A step the model had already taken, or one the tools refused (a file that doesn't exist, a line past the end), is counted on a "Steps not run" line instead of being listed as a file opened or a search; the run log still keeps every step ([#116](https://github.com/Vijay021212/pr-review-agent/issues/116)).
+
 ## [0.3.0] - 2026-11-22
 
 The agent is measured: an offline evaluation of 33 test pull requests, every finding read, gives its scores against the targets, per review level and for cases held out from tuning, published in the README; and the review is hardened against a pull request that tells the reviewer what to do.
