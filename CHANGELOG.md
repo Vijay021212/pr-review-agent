@@ -11,6 +11,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Two evaluation cases measure the speed targets on bigger changes: 282 changed lines in 5 files and 476 in 8, each with source, tests, a doc page and one planted bug, each in one batch. On the laptop they took 7.3 minutes (target: under 5) and 9.6 (target: under 10), and both planted bugs were missed, though the same kinds are caught in the small cases; the README says so ([#98](https://github.com/Vijay021212/pr-review-agent/issues/98)).
 - `PRRA_EXPLORE_MAX_STEPS=0` reviews without exploring related code, so the evaluation can measure what exploring adds; the summary says the related code wasn't explored, and an evaluation's report and results say "no exploring" ([#117](https://github.com/Vijay021212/pr-review-agent/issues/117)).
 
+### Changed
+
+- l4-c-query-per-item holds only its planted problem: it no longer also appends `None` for an id with no order, a second real problem the agent reported in every published run of v0.3.0 ([#106](https://github.com/Vijay021212/pr-review-agent/issues/106)).
+- Three held-out cases that had informed changes since #74, a key in a log, a shell injection and an unbounded upload, are replaced by new held-out cases of the same kinds, written without looking at the old ones, and their readings are removed. v0.3.0's published evaluation is scored again from the v0.3.0 tag, with its cases as they were ([#107](https://github.com/Vijay021212/pr-review-agent/issues/107)).
+
 ### Fixed
 
 - A finding names the other places it affects more often, and only real ones. Passes A and B must now give `affected_places`, an empty list saying there are none: optional, it was left out of 63 of v0.3.0's 66 findings. Asked every time, the model filled it with "path:line" copied from the format, its own line or lines past the end, so the double-check keeps a place only when it's a file and a line of the reviewed code and not the finding's own line. On the tuning cases, 3 of 17 findings now name a place, l3-a's broken caller `report.py:5` among them, against 0 of 32 before, with no made-up place left ([#111](https://github.com/Vijay021212/pr-review-agent/issues/111)).

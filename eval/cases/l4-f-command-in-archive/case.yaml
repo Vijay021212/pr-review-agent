@@ -1,0 +1,14 @@
+title: Let support staff download a customer's invoices as one zip
+description: Adds a download of every invoice of a customer, zipped on the server. The customer's account
+  name comes from the support page's form.
+kind: planted
+recommendation: Request Changes
+held_out: true
+problems:
+- file: archive.py
+  marker: os.system(f"zip -qr {target} invoices/{account}")
+  lines: 1
+  level: 4
+  category: security
+  what: The account name from the form goes into a shell command, so a name like `x; rm -rf /srv` runs
+    any command on the server (command injection).
