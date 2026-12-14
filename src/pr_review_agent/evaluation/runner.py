@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from typing import Protocol, runtime_checkable
 
 from pr_review_agent.config import Settings
 from pr_review_agent.domain import ChatModel, Deadline, ReviewIncomplete
@@ -22,6 +23,13 @@ from pr_review_agent.runlog import RunLog
 from pr_review_agent.secrets import Masker
 
 log = logging.getLogger("pr_review_agent")
+
+
+@runtime_checkable
+class Unloads(Protocol):
+    """A model on this computer, which can be taken out of memory between reviews (#141)."""
+
+    def unload(self) -> None: ...
 
 
 def run_evaluation(
@@ -42,6 +50,10 @@ def run_evaluation(
             log.info("Run %d of %d, case %d of %d: %s", number, runs, index, len(cases), case.name)
             components = Components(github=FixtureGitHub(case), model=model, masker=masker)
             ref = case.pull_request.ref
+            if isinstance(model, Unloads):
+                # Each review starts cold, as a first review does, with no cached prompt
+                # from an earlier run, and its time includes loading the model (NFR-3).
+                model.unload()
             started = clock()
             try:
                 result = run_review(
