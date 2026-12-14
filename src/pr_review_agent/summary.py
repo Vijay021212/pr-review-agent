@@ -71,6 +71,8 @@ def _comment_text(finding: Finding) -> str:
         ("What happens now", None if same else finding.current_behaviour),
         ("What should happen", None if same else finding.expected_behaviour),
         ("Should match", finding.follows),  # design fit and code quality (FR-7, #24)
+        # Functions it names that the reviewed code doesn't have (#96).
+        ("Not found in the code", ", ".join(f"`{name}`" for name in finding.not_found)),
         ("Also affects", ", ".join(f"`{place}`" for place in finding.affected_places)),
         (f"Why {finding.severity.value.title()}", finding.severity_reason),
     ]

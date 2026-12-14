@@ -502,6 +502,8 @@ def test_a_step_ran_unless_it_was_a_repeat_or_refused(result: str, ran: bool) ->
 def test_what_a_finding_should_match_is_stored_only_when_there_is_one() -> None:
     # Results saved before pass C had no `follows`: written back, they stay the same (#24).
     assert "follows" not in make_finding().model_dump()
+    assert "not_found" not in make_finding().model_dump()  # nor before #96
+    assert make_finding(not_found=("send_email()",)).model_dump()["not_found"] == ("send_email()",)
     design = make_finding(category=Category.DESIGN_FIT, follows="orders.py:7 logs with log.info()")
     assert design.model_dump()["follows"] == "orders.py:7 logs with log.info()"
     assert Finding.model_validate(design.model_dump()) == design

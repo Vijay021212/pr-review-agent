@@ -484,3 +484,36 @@ def test_a_reason_with_words_of_its_own_is_kept_even_with_a_definitions_words(
     finding = make_finding(file="src/cart.py", line=20, severity_reason=own)
     (kept,) = check(FakeChatModel([double_check(True)]), root, finding)[0].kept
     assert kept.severity_reason == own
+
+
+# --- Functions a finding names that the code doesn't have (#96) ---------------------------
+
+
+def test_a_function_the_finding_names_that_the_code_lacks_is_noted(root: Path) -> None:
+    # l3-b's right finding named a `send_email()` that doesn't exist, in every run.
+    (root / "src" / "notify.py").write_text(
+        "from mailer import send\n\ndef welcome(email):\n    send(email, 'Hi', 'Welcome')\n",
+        encoding="utf-8",
+    )
+    finding = make_finding(
+        file="src/cart.py",
+        line=20,
+        explanation=(
+            "`send()` is called by `send_email()` and `notify.welcome()` with the old order; "
+            "`len()` and `print()` are built in."
+        ),
+    )
+    model = FakeChatModel([double_check(True)])
+    checked, _ = check(model, root, finding)
+    (kept,) = checked.kept
+    assert kept.not_found == ("send_email()",)
+    # For the reader only: told, the real model marked l3-b's right finding a potential
+    # risk, and the review went from Request Changes to Needs Human Review (#96).
+    assert "not found" not in model.calls[0].user.lower()
+
+
+def test_a_finding_whose_functions_are_all_in_the_code_names_none_missing(root: Path) -> None:
+    (root / "src" / "notify.py").write_text("def welcome(email):\n    pass\n", encoding="utf-8")
+    finding = make_finding(file="src/cart.py", line=20, explanation="`welcome()` breaks.")
+    checked, _ = check(FakeChatModel([double_check(True)]), root, finding)
+    assert checked.kept[0].not_found == ()

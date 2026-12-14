@@ -627,6 +627,14 @@ def test_the_review_sheet_shows_what_a_design_finding_should_match(tmp_path: Pat
     assert "Triggered by" not in sheet
 
 
+def test_the_review_sheet_shows_functions_a_finding_names_that_arent_there(
+    tmp_path: Path,
+) -> None:
+    missing = finding(4, not_found=("send_email()",))
+    sheet = render_review_sheet([case_run(tmp_path, missing)])
+    assert "- Not found in the code: send_email()" in sheet
+
+
 def test_the_results_hold_every_review_in_full(tmp_path: Path) -> None:
     run = case_run(tmp_path, finding(4))
     data = json.loads(results_json([run], runs=1, settings_line="context 16384 tokens"))

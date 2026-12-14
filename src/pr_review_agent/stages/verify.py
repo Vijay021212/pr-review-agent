@@ -16,6 +16,7 @@ before the model cost nothing, so they save model calls.
 
 from __future__ import annotations
 
+import builtins
 import re
 from collections.abc import Collection, Mapping
 from pathlib import Path
@@ -49,7 +50,7 @@ from pr_review_agent.domain import (
 )
 from pr_review_agent.prompts import data_block, load, severity_definitions
 from pr_review_agent.stages import ModelCall, ask, review_context
-from pr_review_agent.tools import ReadOnlyTools, ToolRefused, normalize_path
+from pr_review_agent.tools import NO_MATCHES, ReadOnlyTools, ToolRefused, normalize_path
 
 FINDINGS_PER_CALL = 4
 CODE_LINES_AROUND = 15  # lines of the reviewed code shown before and after a finding's line
@@ -113,7 +114,8 @@ def verify(
     dropped: list[DroppedFinding] = [*dropped_before, *anchored.dropped]
     calls: list[ModelCall] = []
     to_check: list[Finding] = []
-    for finding in anchored.kept:
+    tools = ReadOnlyTools(root, hidden)
+    for finding in (_with_names_looked_up(finding, tools) for finding in anchored.kept):
         if not says_no_failure(finding):
             to_check.append(finding)
             continue
@@ -155,6 +157,43 @@ def verify(
 
 
 NO_FAILURE = "it describes no failure: what happens now is what should happen"
+# A function a finding names, as `name()` or `module.name()`, and the names every Python
+# program has, which a repository needn't define or call.
+_CALLED = re.compile(r"(?<![\w.])((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\(\)")
+_BUILT_IN = frozenset(dir(builtins))
+
+
+def _with_names_looked_up(finding: Finding, tools: ReadOnlyTools) -> Finding:
+    """The finding with the functions it names that the reviewed code doesn't have (#96).
+
+    l3-b's right finding said the change breaks `send_email()`, in every run of v0.3.0's
+    evaluation; there's no such function, and nothing told the reader. Each `name()` the
+    finding writes is looked up as `name(` anywhere in the code, a call or a definition,
+    with the read-only search; for `module.name()`, the last name. A built-in name is never
+    looked up, so it's never reported missing.
+
+    The names are for the person reading the comment, not for the double-check: told that
+    `send_email()` doesn't exist, the real model marked l3-b's finding, right about its
+    problem, a potential risk, and the review went from Request Changes to Needs Human
+    Review. So it judges the finding as before.
+    """
+    text = " ".join(
+        part
+        for part in (
+            finding.explanation,
+            finding.trigger,
+            finding.current_behaviour,
+            finding.expected_behaviour,
+        )
+        if part
+    )
+    missing = tuple(
+        f"{name}()"
+        for name in dict.fromkeys(_CALLED.findall(text))
+        if name.rsplit(".", 1)[-1] not in _BUILT_IN
+        and tools.search(f"{name.rsplit('.', 1)[-1]}(").summary == NO_MATCHES
+    )
+    return finding.model_copy(update={"not_found": missing}) if missing else finding
 
 
 def _groups(findings: tuple[Finding, ...]) -> list[tuple[Finding, ...]]:

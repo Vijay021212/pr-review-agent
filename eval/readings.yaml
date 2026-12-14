@@ -417,3 +417,8 @@
   at: ratings.py:7
   verdict: same problem
   reason: Dividing by the number of ratings fails for an empty list.
+- case: l3-b-reordered-parameters
+  finding: 0afb2498227a
+  at: mailer.py:4
+  verdict: same problem
+  reason: Reordering send()'s parameters breaks callers that pass (to, subject, body); it names a send_email() that doesn't exist instead of notify.welcome(), which the comment now says.

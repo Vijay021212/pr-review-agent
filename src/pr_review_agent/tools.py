@@ -24,6 +24,7 @@ from pr_review_agent.domain import STEP_REFUSED, ToolAction
 MAX_ENTRIES = 200
 MAX_LINES = 300
 MAX_MATCHES = 50
+NO_MATCHES = "no matches"  # a search's summary when nothing matched
 MAX_LINE_CHARS = 200  # a matching line is shortened to this in search results
 MAX_SEARCH_FILE_BYTES = 1024 * 1024  # bigger files are data or generated code, not worth searching
 MAX_OPEN_FILE_BYTES = 5 * 1024 * 1024
@@ -112,7 +113,7 @@ class ReadOnlyTools:
                         matches.append(f"... stopped at {MAX_MATCHES} matches")
                         return ToolResult("\n".join(matches), f"{MAX_MATCHES}+ matches")
         if not matches:
-            return ToolResult(output=f"No matches for {text!r}.", summary="no matches")
+            return ToolResult(output=f"No matches for {text!r}.", summary=NO_MATCHES)
         return ToolResult("\n".join(matches), f"{len(matches)} matches")
 
     def _resolve(self, path: str) -> Path:
