@@ -17,6 +17,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 from pydantic.json_schema import SkipJsonSchema
 
+from pr_review_agent.anchoring import defines
 from pr_review_agent.diff_text import render_file
 from pr_review_agent.domain import (
     Category,
@@ -286,7 +287,7 @@ def _grounded(
         return "the new line it quotes doesn't repeat the existing line it quotes"
     elif found.job is not Job.FORMATTING and all(map(_returns, (existing.text, new.text))):
         return "both lines it quotes are what their functions return, not a job they share"
-    elif found.job is not Job.TESTING and all(map(_defines, (existing.text, new.text))):
+    elif found.job is not Job.TESTING and all(map(defines, (existing.text, new.text))):
         return "both lines it quotes start a function or class, not a job they share"
     else:
         category = Category.CODE_QUALITY if found.job in QUALITY_JOBS else Category.DESIGN_FIT
@@ -305,18 +306,6 @@ _RETURN = re.compile(r"^\s*return\b")
 def _returns(line: str) -> bool:
     """Whether the line is a return statement, as in most languages."""
     return _RETURN.match(line) is not None
-
-
-# The first line of a function or class, in Python, JavaScript, Go, Rust and the like.
-_DEFINITION = re.compile(
-    r"^\s*(?:(?:export|pub|public|private|protected|static|async)\s+)*"
-    r"(?:def|class|function|func|fn)\b"
-)
-
-
-def _defines(line: str) -> bool:
-    """Whether the line starts a function or a class."""
-    return _DEFINITION.match(line) is not None
 
 
 def _same(a: str, b: str) -> bool:

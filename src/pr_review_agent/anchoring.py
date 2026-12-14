@@ -63,7 +63,7 @@ def anchor(finding: Finding, file: ChangedFile | None) -> Finding | str:
         return f"`{finding.file}` isn't changed by this pull request, so it can't be commented on"
     changed = file.added_lines if finding.side is Side.NEW else file.removed_lines
     if finding.line in changed:
-        return finding
+        return _off_the_definition(finding, file) if finding.side is Side.NEW else finding
     nearby = [line for line in changed if abs(line - finding.line) <= ANCHOR_DISTANCE]
     if not nearby:
         return (
@@ -77,6 +77,78 @@ def anchor(finding: Finding, file: ChangedFile | None) -> Finding | str:
     if original not in places:
         places = (*places, original)
     return finding.model_copy(update={"line": target, "affected_places": places})
+
+
+# The first line of a function or class, in Python, JavaScript, Go, Rust and the like.
+_DEFINITION = re.compile(
+    r"^\s*(?:(?:export|pub|public|private|protected|static|async)\s+)*"
+    r"(?:def|class|function|func|fn)\b"
+)
+_QUOTED = re.compile(r"`([^`\n]+)`")  # code a finding quotes, between backticks
+_NAME = re.compile(r"\w+")
+
+
+def defines(line: str) -> bool:
+    """Whether the line starts a function or a class."""
+    return _DEFINITION.match(line) is not None
+
+
+def _off_the_definition(finding: Finding, file: ChangedFile) -> Finding:
+    """The finding on the line inside a new function that fails, when the model put it on the
+    function's first line (#95).
+
+    In v0.3.0's evaluation, 3 of the 11 catches sat on a `def` line, while their own text
+    quoted the line that fails: `len(ratings)`, `INVOICES`. A finding moves from the first
+    line of a function the change adds to the one line of its body that holds the code it
+    quotes, and only when:
+
+    - that line is one the change adds too, since a comment must sit on a changed line, and
+      a finding about a changed signature over an unchanged body stays where it is;
+    - no expression it quotes is on the first line itself: a default like `items=[]` says
+      the signature is what fails (a quoted name alone, like a parameter's, doesn't);
+    - exactly one added line of the body holds what it quotes, or it can't tell which.
+    """
+    text = {line.new_number: line.text for line in file.lines if line.new_number is not None}
+    first = text.get(finding.line, "")
+    if not defines(first):
+        return finding
+    quoted = [
+        span.strip()
+        for field in (
+            finding.explanation,
+            finding.trigger,
+            finding.current_behaviour,
+            finding.expected_behaviour,
+        )
+        for span in _QUOTED.findall(field or "")
+        if span.strip()
+    ]
+    if any(span in first and not _NAME.fullmatch(span) for span in quoted):
+        return finding
+    added = set(file.added_lines)
+    targets = {
+        number
+        for number in _body(text, finding.line)
+        if number in added and any(span in text[number] for span in quoted)
+    }
+    if len(targets) != 1:
+        return finding
+    return finding.model_copy(update={"line": targets.pop()})
+
+
+def _body(text: dict[int, str], first: int) -> list[int]:
+    """The line numbers of the function or class starting at `first`, after its first line:
+    the lines shown after it, up to the first line that isn't indented further, or a gap."""
+    indent = len(text[first]) - len(text[first].lstrip())
+    body = []
+    number = first + 1
+    while number in text:
+        line = text[number]
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        body.append(number)
+        number += 1
+    return body
 
 
 def remove_duplicates(findings: tuple[Finding, ...]) -> Sorted:

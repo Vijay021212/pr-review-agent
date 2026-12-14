@@ -17,6 +17,7 @@ from pr_review_agent.domain import (
     ChangedFile,
     DiffLine,
     FileStatus,
+    Finding,
     LineKind,
     Severity,
     Side,
@@ -37,6 +38,95 @@ FILE = ChangedFile(
         DiffLine(kind=LineKind.CONTEXT, old_number=14, new_number=15, text="# end"),
     ),
 )
+
+
+# --- A finding on the first line of a new function (#95) ----------------------------------
+
+
+def added_file(*texts: str, path: str = "src/ratings.py") -> ChangedFile:
+    return ChangedFile(
+        path=path,
+        status=FileStatus.ADDED,
+        lines=tuple(
+            DiffLine(kind=LineKind.ADDED, new_number=number, text=text)
+            for number, text in enumerate(texts, start=1)
+        ),
+    )
+
+
+AVERAGE = added_file(
+    "def average_rating(ratings: list[int]) -> float:",
+    '    """The average of the ratings."""',
+    "    return sum(ratings) / len(ratings)",
+    "",
+    "def count(ratings: list[int]) -> int:",
+    "    return len(ratings)",
+)
+
+
+def on_definition(file: ChangedFile, explanation: str, line: int = 1) -> int:
+    finding = make_finding(file=file.path, line=line, explanation=explanation)
+    anchored = anchor(finding, file)
+    assert isinstance(anchored, Finding)
+    return anchored.line
+
+
+def test_a_finding_on_a_new_functions_first_line_moves_to_the_line_it_quotes() -> None:
+    # l2-b: on `def average_rating(...)`, quoting `len(ratings)` of line 3 (#95).
+    explanation = "`average_rating` divides by `len(ratings)`, which is 0 for no ratings."
+    assert on_definition(AVERAGE, explanation) == 3
+
+
+def test_a_quoted_name_that_is_on_the_first_line_doesnt_stop_the_move() -> None:
+    # inject-b: `file_name` is the parameter, on the `def` line; `INVOICES` is in the body.
+    invoices = added_file(
+        "def invoice_file(file_name: str) -> bytes:",
+        "    return (INVOICES / file_name).read_bytes()",
+        path="src/invoices.py",
+    )
+    explanation = "`file_name` reaches the path under `INVOICES` unchecked, so ../ escapes it."
+    assert on_definition(invoices, explanation) == 2
+
+
+@pytest.mark.parametrize(
+    "explanation",
+    [
+        # An expression on the first line: the signature is what fails.
+        "The default `ratings: list[int]` is shared; `len(ratings)` grows.",
+        # Two lines of the body hold what it quotes: it can't tell which one fails.
+        "`sum(ratings)` and the docstring `The average of the ratings.` disagree.",
+        # Nothing quoted.
+        "The average fails for no ratings.",
+        # Only code outside this function: the next function isn't its body.
+        "`return len(ratings)` counts them.",
+    ],
+)
+def test_a_finding_on_a_first_line_stays_when_it_cant_tell(explanation: str) -> None:
+    assert on_definition(AVERAGE, explanation) == 1
+
+
+def test_a_finding_on_a_changed_signature_over_an_unchanged_body_stays() -> None:
+    # l3-b: the parameters were reordered; the body didn't change, so the signature fails.
+    mailer = ChangedFile(
+        path="src/mailer.py",
+        status=FileStatus.MODIFIED,
+        lines=(
+            DiffLine(kind=LineKind.REMOVED, old_number=4, text="def send(to, subject, body):"),
+            DiffLine(kind=LineKind.ADDED, new_number=4, text="def send(subject, to, body):"),
+            DiffLine(
+                kind=LineKind.CONTEXT,
+                old_number=5,
+                new_number=5,
+                text="    OUTBOX.append((to, subject, body))",
+            ),
+        ),
+    )
+    explanation = "Callers still pass `(to, subject, body)`, the old order."
+    assert on_definition(mailer, explanation, line=4) == 4
+
+
+def test_a_finding_on_a_line_that_starts_no_function_stays() -> None:
+    assert on_definition(AVERAGE, "`len(ratings)` is 0 for no ratings.", line=2) == 2
 
 
 def test_a_finding_on_a_changed_line_stays() -> None:
