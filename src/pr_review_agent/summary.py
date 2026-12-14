@@ -66,6 +66,7 @@ def _comment_text(finding: Finding) -> str:
         ("Triggered by", finding.trigger),
         ("What happens now", finding.current_behaviour),
         ("What should happen", finding.expected_behaviour),
+        ("Should match", finding.follows),  # design fit and code quality (FR-7, #24)
         ("Also affects", ", ".join(f"`{place}`" for place in finding.affected_places)),
         (f"Why {finding.severity.value.title()}", finding.severity_reason),
     ]

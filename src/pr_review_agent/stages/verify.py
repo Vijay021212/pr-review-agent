@@ -184,6 +184,7 @@ def build_message(
                         ("Trigger", finding.trigger),
                         ("What happens now", finding.current_behaviour),
                         ("What should happen", finding.expected_behaviour),
+                        ("Should match", finding.follows),  # design fit and quality (#24)
                     )
                     if value
                 ),

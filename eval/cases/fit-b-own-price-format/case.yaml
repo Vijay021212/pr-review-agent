@@ -1,0 +1,13 @@
+title: Print the total on receipts
+description: Adds receipt_total() for the last line of a receipt.
+kind: planted
+recommendation: Approve
+held_out: false
+problems:
+- file: receipt.py
+  marker: dollars = total_cents / 100
+  lines: 2
+  level: 4
+  category: design fit
+  what: receipt_total() formats the price itself instead of using money.format_price(), which cart.py
+    uses for every other price.

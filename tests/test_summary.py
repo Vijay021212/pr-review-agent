@@ -257,6 +257,23 @@ def test_the_footer_names_the_model_provider_prompts_and_time() -> None:
     assert summary(prompt_versions=()).count("prompts: none") == 1
 
 
+def test_a_design_comment_names_the_code_it_should_match() -> None:
+    # FR-7: each design-fit finding names the existing code it should match (#24).
+    finding = make_finding(
+        category=Category.DESIGN_FIT,
+        severity=Severity.MEDIUM,
+        trigger=None,
+        current_behaviour=None,
+        expected_behaviour=None,
+        explanation="ship() reports with print() where the module logs with log.info().",
+        follows="orders.py:7 logs with log.info()",
+    )
+    text = render_comment(finding, Masker())
+    assert text.startswith("**Medium · design fit · level 2 · confirmed**\n\n")
+    assert "- **Should match:** orders.py:7 logs with log.info()" in text
+    assert "Triggered by" not in text
+
+
 def test_a_bug_comment_holds_every_part_of_the_finding() -> None:
     finding = HIGH.model_copy(
         update={"affected_places": ("src/report.py:12",), "suggested_fix": "Return 0 if empty."}

@@ -1,0 +1,13 @@
+title: Let users change their name and email
+description: Adds update_user(), which checks the new name and email before saving them.
+kind: planted
+recommendation: Approve
+held_out: false
+problems:
+- file: users.py
+  marker: 'def update_user(user: dict, name: str, email: str) -> dict:'
+  lines: 5
+  level: 4
+  category: code quality
+  what: update_user() copies create_user()'s validation line for line instead of sharing it, so the two
+    checks can drift apart.

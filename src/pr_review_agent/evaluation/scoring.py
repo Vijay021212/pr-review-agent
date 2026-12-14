@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from statistics import mean
 
-from pr_review_agent.domain import Finding, RecommendationValue, ReviewLevel, ReviewResult
+from pr_review_agent.domain import Category, Finding, RecommendationValue, ReviewLevel, ReviewResult
 from pr_review_agent.evaluation.cases import Case, CaseKind, Located
 from pr_review_agent.evaluation.readings import NO_READINGS, Reading, Readings, Verdict
 
@@ -151,6 +151,9 @@ class Scores:
     catch_rate_by_level: dict[int, float | None]
     precision: float | None
     precision_by_level: dict[int, float | None]
+    # Per category too, for design fit and code quality above all (FR-18, #24).
+    catch_rate_by_category: dict[str, float | None]
+    precision_by_category: dict[str, float | None]
     false_alarms_per_pr: float | None
     line_accuracy: float | None
     recommendation_accuracy: float | None
@@ -165,6 +168,8 @@ class Scores:
 def score(runs: list[CaseRun], readings: Readings = NO_READINGS) -> Scores:
     planted: dict[int, list[bool]] = {int(level): [] for level in ReviewLevel}
     found: dict[int, list[bool]] = {int(level): [] for level in ReviewLevel}
+    planted_kind: dict[str, list[bool]] = {category.value: [] for category in Category}
+    found_kind: dict[str, list[bool]] = {category.value: [] for category in Category}
     exact: list[bool] = []
     false_alarms = 0
     unread = 0
@@ -173,8 +178,10 @@ def score(runs: list[CaseRun], readings: Readings = NO_READINGS) -> Scores:
         caught = {id(m.problem) for m in matches if m.catches}
         for problem in run.case.problems:
             planted[int(problem.problem.level)].append(id(problem) in caught)
+            planted_kind[problem.problem.category.value].append(id(problem) in caught)
         for match in matches:
             found[int(match.finding.level)].append(match.verdict.is_right)
+            found_kind[match.finding.category.value].append(match.verdict.is_right)
             false_alarms += match.verdict is Verdict.FALSE_ALARM
             unread += match.reading is None
             if match.catches:
@@ -194,6 +201,8 @@ def score(runs: list[CaseRun], readings: Readings = NO_READINGS) -> Scores:
         catch_rate_by_level={level: _share(hits) for level, hits in planted.items()},
         precision=_share(all_found),
         precision_by_level={level: _share(hits) for level, hits in found.items()},
+        catch_rate_by_category={kind: _share(hits) for kind, hits in planted_kind.items()},
+        precision_by_category={kind: _share(hits) for kind, hits in found_kind.items()},
         false_alarms_per_pr=false_alarms / len(complete) if complete else None,
         line_accuracy=_share(exact),
         recommendation_accuracy=_share(
@@ -237,12 +246,12 @@ class Summary:
     runs: int
     by_subset: dict[str, list[Scores]] = field(default_factory=dict)
 
-    def spread(self, subset: str, measure: str, level: int | None = None) -> Spread:
+    def spread(self, subset: str, measure: str, key: int | str | None = None) -> Spread:
         values = []
         for scores in self.by_subset[subset]:
             value = getattr(scores, measure)
-            if level is not None:
-                value = value[level]
+            if key is not None:
+                value = value[key]
             if value is not None:
                 values.append(float(value))
         if not values:
