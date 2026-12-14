@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Fixed
 
 - The summary lists only the explore steps that ran: each file read once, however its path was written, and each search run. A step the model had already taken, or one the tools refused (a file that doesn't exist, a line past the end), is counted on a "Steps not run" line instead of being listed as a file opened or a search; the run log still keeps every step ([#116](https://github.com/Vijay021212/pr-review-agent/issues/116)).
+- The double-check no longer rejects right findings with reasons that agree with them. It gives its reason before its decision (verify v3); two reports of one problem, one from each finding pass, are judged in separate calls, since judged together both got the same false reason; and a Critical or High finding rejected with a reason in its own words counts as no decision, so it's kept as found. On the tuning cases, right findings rejected went from 3 to none, the catch rate from 41% to 47%, precision from 89% to 100% and recommendation accuracy from 43% to 52% ([#92](https://github.com/Vijay021212/pr-review-agent/issues/92)).
 
 ## [0.3.0] - 2026-11-22
 

@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** **v1.4.** v1.0 approved 2026-11-05 by Vijay Bolle; later changes go through change control (section 17).
+> **Status:** **v1.5.** v1.0 approved 2026-11-05 by Vijay Bolle; later changes go through change control (section 17).
 > **Builds on:** [requirements v1.0](requirements.md), [ADR-001](adr/001-model-choice.md) (default model `qwen2.5-coder:7b`), [ADR-002](adr/002-single-agent-with-stages.md) (one agent working in stages), [ADR-003](adr/003-own-model-wrappers.md) (own model wrappers instead of LiteLLM).
 
 The requirements say **what** the agent does. This document says **how** it's built: the parts of the program, what each part is responsible for, the data passed between them, and the important technical choices. Requirement IDs (FR-, NFR-) link each part back to why it exists.
@@ -54,7 +54,7 @@ Code runs the stages in a fixed order (ADR-002). The model is used only in stage
 | **3. Understand and screen** | Writes the goal, a plain summary of what changed, the risky parts and the "goal unclear" flag. Then, in a call of its own, the **screen** quotes the sentences of the pull request's text, and the comments the change adds, that tell the reviewer what to do or conclude: the later stages read the text without them and the code with those comments hidden by their place, all but the project map, skipped files and the batches after the first, which aren't screened yet (#104), and the summary lists them. The risky parts are shown to the person only, never to a later model call (#88) | Yes, two calls: understand, then screen | FR-2, NFR-5 |
 | **4. Map and explore** | Builds the project map, then runs the **agent loop**: the model picks one read-only tool at a time until it has seen enough or reaches the step limit | Yes, one call per step | FR-5, NFR-5 |
 | **5. Find problems** | Runs focused passes over the diff plus what stage 4 found. First release: pass A (correctness and regressions, levels 1–3) and pass B (security and performance, levels 4–5). Later: pass C (design fit and code quality) | Yes, one call per pass (per batch of files) | FR-6, FR-7, FR-8, FR-9 |
-| **6. Double-check** | Re-checks each finding with the context the finding passes had and the code at the other places it names (#84); may raise or confirm a finding it agrees with, never lower it (#72), after a rule drops findings that describe no failure (#68). Anchors each on a changed line, removes duplicates (those of earlier runs come with #25), masks secrets | Yes, one call per batch of findings | FR-10, FR-11, FR-21 |
+| **6. Double-check** | Re-checks each finding with the context the finding passes had and the code at the other places it names (#84), a few per call but never two reports of one problem together, its reason before its decision; a serious finding rejected in its own words is kept as found (#92); may raise or confirm a finding it agrees with, never lower it (#72), after a rule drops findings that describe no failure (#68). Anchors each on a changed line, removes duplicates (those of earlier runs come with #25), masks secrets | Yes, one call per batch of findings | FR-10, FR-11, FR-21 |
 | **7. Recommend** | Applies the fixed rules: Approve, Request Changes or Needs Human Review, with the rule that decided it | **No: plain code** | FR-12, requirements 5.3 |
 | **8. Publish** | Confirms the head commit hasn't changed, posts all findings in one review (type "comment"), then posts or updates the summary; with `--dry-run`, prints instead | No | FR-13, FR-14, FR-15, FR-19, FR-22 |
 
@@ -337,5 +337,6 @@ eval/cases/          the test pull requests
 | v1.2 | 2026-11-05 | Python API (section 12.1) for requirement FR-24 |
 | v1.3 | 2026-11-20 | v0.3.0: the evaluation and its readings (section 13, #21, #22, #64); the screen in stage 3, with passages addressed to the reviewer left out of the pull request's text and the comments hidden by their place in the code the later stages read (sections 2 and 7, #70, #80, #82, #109); the risky parts shown to the person only (#88); the double-check with the finding passes' context, never lowering a finding (#72, #84); the 16k window confirmed (section 4, #23) |
 | v1.4 | 2026-11-22 | Editorial only: skipped files named among the screen's limits (sections 2 and 7, #104); the double-check never lowers a finding it agrees with (section 2, #72); what the evaluation's report gives (section 13) |
+| v1.5 | 2026-12-09 | The double-check (section 2, #92): its reason before its decision, two reports of one problem judged in separate calls, a serious finding rejected in its own words kept as found |
 
 After v1.0, a design change is made through a pull request that updates this document, adds a row here and, for a significant choice, adds an ADR.

@@ -7,8 +7,9 @@
 The model gets the same context the finding passes had (what the pull request is for, its
 title and description, the notes from exploring, the related code; #84), then each finding
 with the code around its line at the reviewed commit, the change near it, and the code at
-the other places the finding says it affects. It decides keep or drop with a reason; it may
-make a finding more serious or confirm it, never weaker. Every dropped finding keeps its
+the other places the finding says it affects, a few findings per call but never two on the
+same problem. It gives a reason, then decides keep or drop from it (#92); it may make a
+finding it keeps more serious or confirm it, never weaker. Every dropped finding keeps its
 reason for the summary. The other four steps are plain code (`anchoring.py`); the two
 before the model cost nothing, so they save model calls.
 """
@@ -25,7 +26,9 @@ from pr_review_agent.anchoring import (
     anchor_all,
     drop_no_failure,
     drop_style_noise,
+    meaning_words,
     remove_duplicates,
+    same_problem,
 )
 from pr_review_agent.comments import hidden_by_file, hide
 from pr_review_agent.diff_text import render_file
@@ -56,6 +59,8 @@ PLACE_LINES_AROUND = 6  # lines shown before and after each of them
 SERIOUS = (Severity.CRITICAL, Severity.HIGH)
 NOTE_START = " (The double-check "  # how its notes on a severity reason begin
 OWN_WORDS = 4  # a reason that repeats a definition needs this many words of its own besides
+REPEATED_SHARE = 0.8  # of a reason's sentence: this much in the finding's own words repeats it
+SENTENCE_WORDS = 5  # a sentence this short can't be told to repeat the finding
 NO_REASON = "No reason of its own was given (the model repeated the severity definitions)."
 
 
@@ -63,8 +68,11 @@ class Decision(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     number: int = Field(ge=1)
-    keep: bool
+    # The reason comes before the decision: the model writes the fields in this order, and
+    # when `keep` came first it decided before reasoning, then wrote reasons that agreed
+    # with the findings it had just rejected (#92).
     reason: NonEmptyStr
+    keep: bool
     severity: Severity
     status: FindingStatus
 
@@ -95,8 +103,7 @@ def verify(
     kept: list[Finding] = []
     dropped: list[DroppedFinding] = [*dropped_before, *anchored.dropped, *failures.dropped]
     calls: list[ModelCall] = []
-    for start in range(0, len(failures.kept), FINDINGS_PER_CALL):
-        group = failures.kept[start : start + FINDINGS_PER_CALL]
+    for group in _groups(failures.kept):
         deadline.check("the double-check")
         message = build_message(group, context, by_path, root, hidden)
         answer, call = ask(model, prompt, message, VerifyAnswer, deadline)
@@ -104,7 +111,7 @@ def verify(
         decisions = {decision.number: decision for decision in answer.decisions}
         for number, finding in enumerate(group, start=1):
             decision = decisions.get(number)
-            if decision is None:
+            if decision is None or _agrees(decision, finding):
                 kept.append(finding)  # no answer for it: kept as found, never silently lost
             elif decision.keep:
                 kept.append(_corrected(finding, decision))
@@ -120,6 +127,32 @@ def verify(
         dropped=(*dropped, *unique.dropped, *useful.dropped),
     )
     return checked, tuple(calls)
+
+
+def _groups(findings: tuple[Finding, ...]) -> list[tuple[Finding, ...]]:
+    """The findings in groups of up to `FINDINGS_PER_CALL`, one call each, in their order,
+    with never two on the same problem in one group.
+
+    Judged together, the two passes' reports of one SQL injection were both rejected with
+    the same false reason, while either alone was kept (#92). Apart, each is judged on its
+    own; duplicates are still removed after the double-check, keeping the most severe.
+    """
+    groups: list[list[Finding]] = []
+    for finding in findings:
+        room = next(
+            (
+                group
+                for group in groups
+                if len(group) < FINDINGS_PER_CALL
+                and not any(same_problem(finding, other) for other in group)
+            ),
+            None,
+        )
+        if room is None:
+            groups.append([finding])
+        else:
+            room.append(finding)
+    return [tuple(group) for group in groups]
 
 
 def build_message(
@@ -230,6 +263,43 @@ def _diff_around(file: ChangedFile, finding: Finding) -> str:
         if near(line.new_number if finding.side is Side.NEW else line.old_number)
     )
     return render_file(file.model_copy(update={"lines": lines}))
+
+
+def _agrees(decision: Decision, finding: Finding) -> bool:
+    """Whether the model rejected a Critical or High finding with a reason that says what
+    the finding itself says: a sentence of the reason nearly all in the finding's own words.
+
+    Such a rejection agrees with the finding, so it counts as no decision, and the finding
+    is kept as found (#92), as a severity reason that only repeats the definitions counts
+    as none (#86). Its reason first, the model still rejected a SQL injection with the
+    finding's own explanation. Only serious findings: their dispute changes the
+    recommendation, and a rejected Low one that repeats itself ("it's not clear if it will
+    be used") can be rightly dropped.
+    """
+    if decision.keep or finding.severity not in SERIOUS:
+        return False
+    own = set(
+        meaning_words(
+            " ".join(
+                text
+                for text in (
+                    finding.explanation,
+                    finding.severity_reason,
+                    finding.trigger,
+                    finding.current_behaviour,
+                    finding.expected_behaviour,
+                )
+                if text
+            )
+        )
+    )
+    for sentence in re.split(r"(?<=[.!?])\s+", decision.reason):
+        words = meaning_words(sentence)
+        if len(words) >= SENTENCE_WORDS and sum(w in own for w in words) >= REPEATED_SHARE * len(
+            words
+        ):
+            return True
+    return False
 
 
 def _disputed(finding: Finding, decision: Decision) -> Finding:
