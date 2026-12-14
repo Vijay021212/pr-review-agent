@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from pr_review_agent.fingerprints import marked
 from pr_review_agent.github.diff import parse_patch
 from pr_review_agent.github.snapshot import MAX_SNAPSHOT_BYTES, unpack, write_limited
 from pr_review_agent.retry import is_temporary, retry_after, send_with_retries
+from pr_review_agent.rules import RULES_FILE
 from pr_review_agent.version import __version__
 
 API_URL = "https://api.github.com"
@@ -233,6 +235,17 @@ class GitHubRest:
         )["html_url"]
         return new
 
+    def rules_file(self, pull_request: PullRequest, deadline: Deadline) -> str | None:
+        ref = pull_request.ref
+        path = f"/repos/{ref.owner}/{ref.repo}/contents/{RULES_FILE}"
+        response = self._send(path, deadline, params={"ref": pull_request.base_branch})
+        if response.status_code == 404:
+            return None
+        data = self._check(response, f"the project rules file {RULES_FILE}")
+        if data.get("type") != "file" or data.get("encoding") != "base64":
+            return None
+        return base64.b64decode(data.get("content") or "").decode("utf-8", errors="replace")
+
     def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
         """The findings earlier reviews posted, from the markers in the first comment of each
         review thread, and whether a person resolved the thread (FR-11, #25).
@@ -319,7 +332,7 @@ class GitHubRest:
         deadline: Deadline,
         what: str,
         *,
-        params: dict[str, int] | None = None,
+        params: Mapping[str, int | str] | None = None,
     ) -> Any:
         return self._check(self._send(path, deadline, params=params), what)
 
@@ -328,7 +341,7 @@ class GitHubRest:
         path: str,
         deadline: Deadline,
         *,
-        params: dict[str, int] | None = None,
+        params: Mapping[str, int | str] | None = None,
         stream: bool = False,
         method: str = "GET",
         body: dict[str, Any] | None = None,

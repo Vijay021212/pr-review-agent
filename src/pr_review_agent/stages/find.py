@@ -35,6 +35,7 @@ from pr_review_agent.domain import (
     Understanding,
 )
 from pr_review_agent.prompts import appears_in, data_block, load
+from pr_review_agent.rules import NO_RULES, ProjectRules, with_rules
 from pr_review_agent.stages import ModelCall, ask, review_context
 
 
@@ -178,9 +179,11 @@ def find_problems(
     explored: ExploredContext,
     model: ChatModel,
     deadline: Deadline,
+    rules: ProjectRules = NO_RULES,
 ) -> FindOutput:
-    """Run one pass over every batch, one batch after another."""
-    prompt = load(finding_pass.prompt)
+    """Run one pass over every batch, one batch after another, with the project's own
+    review rules added to its instructions (FR-17)."""
+    prompt = with_rules(load(finding_pass.prompt), rules)
     findings: list[Finding] = []
     dropped: list[DroppedFinding] = []
     calls: list[ModelCall] = []

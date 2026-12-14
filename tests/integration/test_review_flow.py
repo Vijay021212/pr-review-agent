@@ -516,6 +516,77 @@ def test_a_dry_run_doesnt_read_earlier_reviews(monkeypatch: pytest.MonkeyPatch) 
     assert len(result.findings.kept) == 1
 
 
+# --- The project rules file (FR-17, #26) --------------------------------------------------
+
+
+def test_the_rules_files_settings_all_take_effect(monkeypatch: pytest.MonkeyPatch) -> None:
+    docs = make_file("docs/generated/api.md", ["# API"], status=FileStatus.ADDED)
+    world = World(
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(),
+        found(),
+        found(),
+        files=(CART, docs),
+    )
+    world.github.rules = (
+        'ignore = ["docs/generated/**"]\n'
+        'sensitive = ["src/cart.py"]\n'
+        'instructions = "Money is always in cents."\n'
+    )
+    result = review_pull_request(LINK, dry_run=True)
+    # The ignore pattern skips the generated page.
+    assert [(skip.path, skip.reason) for skip in result.scope.skipped] == [
+        ("docs/generated/api.md", "ignored by rules")
+    ]
+    # The sensitive area sends the change to a person, though nothing was found.
+    assert result.recommendation.value is RecommendationValue.NEEDS_HUMAN_REVIEW
+    # The instructions are added to the finding passes' instructions.
+    for call in world.model.calls[3:6]:
+        assert call.system.endswith("Follow them where they apply:\nMoney is always in cents.")
+    assert "Money is always in cents." not in world.model.calls[0].system  # not understanding
+
+
+def test_a_change_to_the_rules_file_applies_only_once_merged(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The pull request tries to switch off its own review; the base branch's rules apply.
+    rules = make_file(".pr-review-agent.toml", ['ignore = ["**"]'], status=FileStatus.ADDED)
+    world = World(
+        monkeypatch,
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(BUG),
+        found(),
+        found(),
+        KEEP_ONE,
+        files=(CART, rules),
+    )
+    assert cli.main(["review", LINK, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "**Recommendation: Request Changes**" in out  # src/cart.py was reviewed
+    assert (
+        "- **Project rules:** this pull request changes `.pr-review-agent.toml`; the review "
+        "used the version on the base branch, and the change applies once it's merged." in out
+    )
+    assert world.github.rules is None
+
+
+def test_an_invalid_rules_file_stops_the_review_with_the_fix(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = World(monkeypatch)
+    world.github.rules = 'ignore = "docs/**"\n'
+    assert cli.main(["review", LINK, "--dry-run"]) == 2
+    err = capsys.readouterr().err
+    assert "The project rules file .pr-review-agent.toml has invalid values" in err
+    assert "Correct .pr-review-agent.toml on the main branch, or remove it." in err
+    assert world.model.calls == []
+
+
 def test_the_public_function_returns_the_links_and_the_publish_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

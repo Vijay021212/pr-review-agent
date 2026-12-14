@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import copy
 import json
 from collections.abc import Callable
@@ -549,3 +550,36 @@ def test_reading_threads_stops_after_the_page_limit(monkeypatch: pytest.MonkeyPa
     api = FakeApi({"/graphql": page})
     assert len(make_github(api).posted_findings(REF, Deadline(60))) == 2
     assert len(api.requests) == 2
+
+
+# --- The project rules file, from the base branch (FR-17, #26) ---------------------------
+
+
+def test_the_rules_file_is_read_from_the_base_branch() -> None:
+    text = 'ignore = ["docs/**"]\n'
+    content = base64.b64encode(text.encode()).decode()
+    api = FakeApi(
+        {
+            f"{REPO}/contents/.pr-review-agent.toml": {
+                "type": "file",
+                "encoding": "base64",
+                "content": content,
+            }
+        }
+    )
+    pull_request = read(make_github(api))
+    assert make_github(api).rules_file(pull_request, Deadline(60)) == text
+    request = api.requests[-1]
+    assert request.url.params["ref"] == pull_request.base_branch
+
+
+def test_without_a_rules_file_there_are_no_rules() -> None:
+    api = FakeApi()
+    pull_request = read(make_github(api))
+    assert make_github(api).rules_file(pull_request, Deadline(60)) is None
+
+
+def test_a_folder_named_like_the_rules_file_is_no_rules_file() -> None:
+    api = FakeApi({f"{REPO}/contents/.pr-review-agent.toml": {"type": "dir"}})
+    pull_request = read(make_github(api))
+    assert make_github(api).rules_file(pull_request, Deadline(60)) is None

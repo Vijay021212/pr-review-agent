@@ -20,6 +20,7 @@ from pr_review_agent.domain import (
     SetupError,
 )
 from pr_review_agent.evaluation.cases import IGNORED_FOLDERS, Case
+from pr_review_agent.rules import RULES_FILE
 
 
 class FixtureGitHub:
@@ -61,6 +62,10 @@ class FixtureGitHub:
     ) -> str:
         self.posted.append(body)
         return "not posted (evaluation)"
+
+    def rules_file(self, pull_request: PullRequest, deadline: Deadline) -> str | None:
+        rules = self.case.folder / "base" / RULES_FILE  # the base branch's, as on GitHub
+        return rules.read_text(encoding="utf-8") if rules.is_file() else None
 
     def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
         return ()  # an evaluation posts nothing, so no earlier review did either

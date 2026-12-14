@@ -750,6 +750,11 @@ class GitHub(Protocol):
         """Update the comment starting with `marker`, or post a new one (FR-22); its link."""
         ...
 
+    def rules_file(self, pull_request: PullRequest, deadline: Deadline) -> str | None:
+        """The text of the project rules file on the pull request's base branch, or None
+        when there's none (FR-17)."""
+        ...
+
     def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
         """The findings earlier reviews posted on the pull request, by the fingerprints in
         their comments, and whether a person resolved each one's thread (FR-11)."""

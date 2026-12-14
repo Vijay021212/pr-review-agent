@@ -198,6 +198,8 @@ instructions = "We always use type hints. Settings live in config.py."
 
 **It's read from the base branch, not from the pull request.** Otherwise a pull request could add `ignore = ["**"]` to its own rules file and switch off its own review. If the pull request changes the rules file, the summary says so.
 
+It's read with the pull request (#26): the ignore patterns skip files in file selection, the sensitive areas join the built-in list of the recommendation rules, and the instructions (at most 2,000 characters) are added to the finding passes' and the double-check's instructions, since the project's maintainers wrote them. The project map doesn't show the rules file, since it shows the pull request's own files. An invalid file is a setup error that names the branch to correct it on.
+
 ## 10. Settings
 
 Read from environment variables with the prefix `PRRA_`, or a `.env` file, using `pydantic-settings`. Nothing about models is written into the code (NFR-7).
