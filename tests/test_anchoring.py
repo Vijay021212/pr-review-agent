@@ -8,9 +8,9 @@ import pytest
 from pr_review_agent.anchoring import (
     anchor,
     anchor_all,
-    drop_no_failure,
     drop_style_noise,
     remove_duplicates,
+    says_no_failure,
 )
 from pr_review_agent.domain import (
     Category,
@@ -181,7 +181,7 @@ def test_low_severity_maintainability_suggestions_are_dropped() -> None:
     assert result.dropped[0].reason == "a Low-severity style or maintainability suggestion"
 
 
-# --- Findings that describe no failure (#68) ----------------------------------------------
+# --- Findings that describe no failure (#68, #93) ----------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -194,16 +194,12 @@ def test_low_severity_maintainability_suggestions_are_dropped() -> None:
             "A receipt is sent for the order, but the card processor is not called.",
             "A receipt should be sent for the order, and the card processor should not be called.",
         ),
-        ("THE TOTAL IS 104.99", "the total will be 104.99"),
+        # Only the sentence's first letter, and the marks around words.
+        ("returns `10`.", "Returns 10"),
     ],
 )
-def test_a_finding_whose_now_is_what_should_happen_is_dropped(now: str, expected: str) -> None:
-    finding = make_finding(current_behaviour=now, expected_behaviour=expected)
-    result = drop_no_failure((finding,))
-    assert result.kept == ()
-    (dropped,) = result.dropped
-    assert dropped.finding == finding
-    assert dropped.reason == "it describes no failure: what happens now is what should happen"
+def test_a_finding_whose_now_is_what_should_happen_says_no_failure(now: str, expected: str) -> None:
+    assert says_no_failure(make_finding(current_behaviour=now, expected_behaviour=expected))
 
 
 @pytest.mark.parametrize(
@@ -214,13 +210,18 @@ def test_a_finding_whose_now_is_what_should_happen_is_dropped(now: str, expected
         ("The coupon is not marked as used.", "The coupon should be marked as used."),
         ("The coupon isn't marked as used.", "The coupon is marked as used."),
         ("Returns orders from index 20.", "Returns orders from index 0."),
+        # Operators, signs and case change the meaning: the boundary, sign and case bugs of
+        # l2-c, l5-d and l5-c (#93).
+        ("The condition is `score > 90`.", "The condition should be `score >= 90`."),
+        ("`count != 0`", "`count == 0`"),
+        ("Returns -5", "Returns 5"),
+        ("Name is ShopSupport", "Name is shopsupport"),
         # Nothing left once tense and mood are left out: no evidence of sameness.
         ("Is.", "Should be."),
     ],
 )
-def test_a_finding_with_a_real_difference_is_kept(now: str, expected: str) -> None:
-    finding = make_finding(current_behaviour=now, expected_behaviour=expected)
-    assert drop_no_failure((finding,)).kept == (finding,)
+def test_a_finding_with_a_real_difference_describes_a_failure(now: str, expected: str) -> None:
+    assert not says_no_failure(make_finding(current_behaviour=now, expected_behaviour=expected))
 
 
 def test_only_bug_type_findings_are_judged_by_their_behaviour() -> None:
@@ -228,4 +229,4 @@ def test_only_bug_type_findings_are_judged_by_their_behaviour() -> None:
     finding = make_finding(
         category=Category.CODE_QUALITY, current_behaviour=same, expected_behaviour=same
     )
-    assert drop_no_failure((finding,)).kept == (finding,)
+    assert not says_no_failure(finding)

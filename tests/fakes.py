@@ -167,5 +167,11 @@ def double_check(*keep: bool, severity: str = "high", status: str = "confirmed")
     return json.dumps({"decisions": decisions})
 
 
+def fails_answer(fails: bool) -> str:
+    """The answer to whether the code fails, for a finding whose two fields say the same."""
+    reason = "page * PAGE_SIZE skips the first page." if fails else "Nothing goes wrong."
+    return json.dumps({"reason": reason, "fails": fails})
+
+
 KEEP_ONE = double_check(True)
 """The double-check keeping a single High, confirmed finding as it is."""

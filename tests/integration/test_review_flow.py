@@ -36,6 +36,7 @@ from tests.fakes import (
     FakeGitHub,
     double_check,
     explore_step,
+    fails_answer,
     screen_answer,
 )
 
@@ -582,10 +583,11 @@ def test_a_changed_file_exploring_opened_isnt_shown_again_as_unchanged_code(
     assert "### src/cart.py (from line" not in find_call.user  # and not as related code
 
 
-def test_a_finding_that_describes_no_failure_is_dropped_before_the_double_check(
+def test_a_finding_that_describes_no_failure_is_dropped_when_the_code_doesnt_fail(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Findings like "This change is correct" were posted (#68).
+    # Findings like "This change is correct" were posted (#68); asked whether the code
+    # fails anyway, the model says it doesn't, so it's dropped, High as it is (#93).
     praise = {
         **BUG,
         "explanation": "The total is computed correctly.",
@@ -600,12 +602,15 @@ def test_a_finding_that_describes_no_failure_is_dropped_before_the_double_check(
         found(praise),
         found(),
         found(),
+        fails_answer(False),
     )
     assert cli.main(["review", LINK, "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "**Recommendation: Approve**" in out
     assert "- `src/cart.py` line 3: it describes no failure: what happens now is what" in out
-    assert len(world.model.calls) == 6  # nothing was left for the double-check to check
+    assert "and asked, the double-check found none: Nothing goes wrong." in out
+    assert world.model.calls[-1].system == load("fails").text  # no double-check was needed
+    assert "fails v1" in out  # in the footer's prompts
 
 
 def test_the_double_check_never_lowers_a_finding(monkeypatch: pytest.MonkeyPatch) -> None:

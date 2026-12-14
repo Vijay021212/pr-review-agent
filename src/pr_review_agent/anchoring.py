@@ -98,30 +98,42 @@ def remove_duplicates(findings: tuple[Finding, ...]) -> Sorted:
     return Sorted(tuple(sorted(kept, key=lambda f: (f.file, f.line))), tuple(dropped))
 
 
-def drop_no_failure(findings: tuple[Finding, ...]) -> Sorted:
-    """Bug-type findings whose "what happens now" is what should happen are dropped.
+def says_no_failure(finding: Finding) -> bool:
+    """Whether a bug-type finding's "what happens now" is what should happen.
 
     A bug-type finding is a failure: what happens now, and what should happen instead
-    (FR-9). When both say the same, apart from tense and mood, the finding describes no
-    failure, as in "Returns the correct number of pages" twice. It runs before the model's
-    re-check, so these findings cost no model call.
+    (FR-9). When both say the same, apart from tense and mood, the two fields describe no
+    failure, as in "Returns the correct number of pages" twice (#68). The explanation may
+    still name one ("an off-by-one error", #93), so the double-check judges such a finding
+    instead of the code dropping it (`stages.verify`).
     """
-    kept: list[Finding] = []
-    dropped: list[DroppedFinding] = []
-    for finding in findings:
-        if finding.category.is_bug_type and _says_the_same(
-            finding.current_behaviour, finding.expected_behaviour
-        ):
-            reason = "it describes no failure: what happens now is what should happen"
-            dropped.append(DroppedFinding(finding=finding, reason=reason))
-        else:
-            kept.append(finding)
-    return Sorted(tuple(kept), tuple(dropped))
+    if not finding.category.is_bug_type:
+        return False
+    now, expected = _meaning(finding.current_behaviour), _meaning(finding.expected_behaviour)
+    return bool(now) and now == expected
 
 
-def _says_the_same(now: str | None, expected: str | None) -> bool:
-    words_now, words_expected = meaning_words(now or ""), meaning_words(expected or "")
-    return bool(words_now) and words_now == words_expected
+# A word, or a run of other marks, as in "score >= 90", "-5" or "a.b".
+_TOKEN = re.compile(r"\w+|[^\w\s]+")
+# Marks around words that don't change what a sentence says, unlike "-", ">" or "=".
+_SENTENCE_MARKS = ".,;:!?'\"`()[]{}"
+
+
+def _meaning(text: str | None) -> list[str]:
+    """What a sentence says, for comparing two: its words and marks in order, without the
+    words of tense or mood and the marks around words, with their case, except the
+    sentence's first letter. "The condition is `score > 90`." and "The condition should be
+    `score >= 90`." differ, as do "-5" and "5", and "ShopSupport" and "shopsupport" (#93)."""
+    tokens = []
+    for token in _TOKEN.findall(text or ""):
+        if token.lower() in _FILLER:
+            continue
+        mark = token.strip(_SENTENCE_MARKS)
+        if mark:
+            tokens.append(mark)
+    if tokens:
+        tokens[0] = tokens[0][0].lower() + tokens[0][1:]
+    return tokens
 
 
 def meaning_words(text: str) -> list[str]:

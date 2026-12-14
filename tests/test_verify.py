@@ -32,7 +32,7 @@ from pr_review_agent.stages import ModelCall
 from pr_review_agent.stages.screen import hide_comments
 from pr_review_agent.stages.verify import FINDINGS_PER_CALL, NO_REASON, build_message, verify
 from tests.builders import make_file, make_finding, make_pull_request, make_understanding
-from tests.fakes import FakeChatModel, double_check
+from tests.fakes import FakeChatModel, double_check, fails_answer
 
 CART = make_file("src/cart.py", [f"line_{n} = {n}" for n in range(1, 41)])
 
@@ -285,19 +285,46 @@ def test_findings_that_cant_be_anchored_never_reach_the_model(root: Path) -> Non
     assert checked.dropped[0].reason.startswith("`src/other.py` isn't changed")
 
 
-def test_findings_that_describe_no_failure_never_reach_the_model(root: Path) -> None:
-    same = "Returns the correct number of pages."
-    praise = make_finding(
-        file="src/cart.py", line=20, current_behaviour=same, expected_behaviour=same
+def test_a_finding_whose_two_fields_say_the_same_is_asked_whether_the_code_fails(
+    root: Path,
+) -> None:
+    # l2-a's right finding named its off-by-one only in its explanation (#93); findings like
+    # "This change is correct" describe no failure anywhere (#68).
+    same = "Returns the first 20 orders."
+    off_by_one = make_finding(
+        file="src/cart.py",
+        line=20,
+        explanation="start = page * PAGE_SIZE skips the first page: an off-by-one error.",
+        current_behaviour=same,
+        expected_behaviour=same,
     )
-    real = make_finding(file="src/cart.py", line=30)
-    model = FakeChatModel([double_check(True)])
-    checked, calls = check(model, root, praise, real)
-    assert len(calls) == 1
-    assert "## Finding 2" not in model.calls[0].user  # only the real finding was asked about
-    assert checked.kept == (real,)
+    praise = make_finding(
+        file="src/cart.py",
+        line=30,
+        severity=Severity.CRITICAL,
+        explanation="This change is correct and introduces no bug.",
+        current_behaviour="A receipt is sent.",
+        expected_behaviour="A receipt should be sent.",
+    )
+    model = FakeChatModel([fails_answer(True), fails_answer(False), double_check(True)])
+    checked, calls = check(model, root, off_by_one, praise)
+    assert [call.prompt for call in calls] == [
+        load("fails").label,
+        load("fails").label,
+        load("verify").label,
+    ]
+    # The question reads the finding and its code, reason first, and asks for no decision.
+    question = model.calls[0]
+    assert list(question.schema["properties"]) == ["reason", "fails"]
+    assert "Explanation: start = page * PAGE_SIZE skips the first page" in question.user
+    assert "Give a decision" not in question.user
+    assert question.system == load("fails").text
+    # The one that fails goes on to the double-check; the other is dropped, Critical or not.
+    assert "## Finding 2" not in model.calls[2].user
+    assert checked.kept == (off_by_one,)
     assert [d.reason for d in checked.dropped] == [
-        "it describes no failure: what happens now is what should happen"
+        "it describes no failure: what happens now is what should happen, and asked, the "
+        "double-check found none: Nothing goes wrong."
     ]
 
 

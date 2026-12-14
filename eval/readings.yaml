@@ -402,3 +402,8 @@
   at: export.py:8
   verdict: same problem
   reason: The customer's name goes straight into the SQL text.
+- case: l2-a-off-by-one-page
+  finding: d12eaa036ef1
+  at: paging.py:6
+  verdict: same problem
+  reason: start = page * PAGE_SIZE is off by one for pages counted from 1 (its example of page 1 is wrong, and both its fields say the same).
