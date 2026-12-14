@@ -44,6 +44,8 @@ result = review_pull_request("https://github.com/owner/repo/pull/7", dry_run=Tru
 print(result.recommendation.value, len(result.findings.kept))
 ```
 
+Every public name is in the [Python API reference](docs/api.md), with an example; to use it from another project, install it from GitHub at a release tag, as the reference shows.
+
 ## Settings
 
 Settings come from environment variables or a `.env` file in the folder you run the command from.
