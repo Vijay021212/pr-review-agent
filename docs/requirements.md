@@ -1,6 +1,6 @@
 # Requirements
 
-> **Status:** **v1.5.** Baseline v1.0 approved 2026-11-04 by Vijay Bolle; later changes go through change control (see [section 13](#13-change-history)).
+> **Status:** **v1.6.** Baseline v1.0 approved 2026-11-04 by Vijay Bolle; later changes go through change control (see [section 13](#13-change-history)).
 > **Project:** `pr-review-agent` · **Owner and approver:** Vijay Bolle
 
 This document says **what** the agent must do and how we'll know it works. "v1" means the first full release of the software; the document's own versions (draft 0.x, baseline 1.0) are counted separately. It doesn't say **how** it's built; that goes in the design document. Words with a special meaning are explained in the [glossary](#12-glossary).
@@ -204,7 +204,7 @@ So that the scores can be trusted:
 - **Held-out set:** about a third of the test pull requests are kept aside and **never looked at while tuning prompts or settings**. Published scores report the held-out set separately, because tests written alongside the tuning flatter the system.
 - **Matching rule:** a finding catches a planted problem when it's in the **same file**, **within 3 lines** of the planted line (or inside its range), and describes **the same problem**. Whether it's the same problem is checked by reading, and recorded in the results. A finding that matches no planted problem is read and marked as a real problem or a false alarm, with the reason recorded.
 - **Offline:** test pull requests are stored as files (pull request details, diff and a snapshot of the repository). The evaluation needs no GitHub access, never posts anything, and gives the agent exactly the same input every time.
-- **Repeat runs:** models don't always answer the same way, so published scores come from **3 runs**, reporting the average and the lowest and highest result. A single run is fine for quick checks during development.
+- **Runs:** published scores come from **1 run** of every case, each review started cold (the model unloaded first, #141). At temperature 0, the 3 runs of v0.3.0's evaluation gave every case the same findings and recommendation, so more runs only repeat it (owner decision, 2026-12-11; until then, 3 runs reporting the average, lowest and highest). The report can still give the spread of several runs. A single run is fine for quick checks during development.
 - **Reproducible:** every result records the model, provider, settings and prompt version used (FR-23).
 
 ## 8. Lessons from existing tools
@@ -231,7 +231,7 @@ We studied the most-starred open-source PR reviewers on GitHub on 2026-11-03 and
 |---|---|---|
 | R-1 | The free local model reviews too poorly to be useful | Measured honestly by the evaluation; model chosen by test (ADR-001); a paid model can be configured (NFR-1) |
 | R-2 | The model barely fits in 24 GB of RAM (about 19 GB for `qwen3-coder:30b`) | A smaller model is the fallback (ADR-001); the README states the memory needed |
-| R-3 | Reviews are too slow on a CPU; a full published evaluation (30+ pull requests × 3 runs) could take 8–10 hours | Speed targets are provisional (NFR-3); the hard limit stops runaway reviews; published evaluation runs are done overnight, and single runs are used during development |
+| R-3 | Reviews are too slow on a CPU; a full published evaluation (49 pull requests, 1 run) takes about 3 hours | Speed targets are provisional (NFR-3); the hard limit stops runaway reviews; published evaluation runs are done overnight, and single runs are used during development |
 | R-4 | The evaluation is too small or flatters the agent | Minimum size, held-out set and repeat runs (7.1) |
 | R-5 | A pull request tricks the agent through prompt injection | Read-only tools that can't run code (NFR-5); the recommendation is decided by code, not the model (5.3); a screen step quotes the text and comments that tell the reviewer what to do, and the later stages read the pull request without them; injection tests (FR-18). The screen's own limits are tracked in #104 |
 | R-6 | GitHub's API limits or changes break reviews | Retries and loud failures (NFR-10, NFR-4) |
@@ -287,6 +287,7 @@ We studied the most-starred open-source PR reviewers on GitHub on 2026-11-03 and
 | v1.3 | 2026-11-20 | Editorial only, no requirement changed: risk R-5 lists the screen step built in v0.3.0 (#80, #82) among its mitigations. |
 | v1.4 | 2026-12-10 | **Change request:** FR-24 no longer publishes the package to PyPI; it's installed from GitHub at a release tag, and its verification is a test that the public API changes only with the version. Owner decision, 2026-12-09 (#30) |
 | v1.5 | 2026-12-11 | **Change request:** the catch-rate target of each review level, set after the first published evaluation: 80%, 60%, 60%, 70% and 40%. Owner decision, 2026-12-11 (#99) |
+| v1.6 | 2026-12-11 | **Change request:** published scores come from 1 run of every case, each started cold, instead of 3: at temperature 0, v0.3.0's 3 runs gave every case the same findings and recommendation. Owner decision, 2026-12-11 (#28) |
 
 **ID changes in v0.3:**
 
