@@ -1,0 +1,14 @@
+title: 'Run the warehouse: items, suppliers, carriers and shipping'
+description: Adds items, suppliers and carriers with their checks and tags, restocking, shipping costs
+  and the list of late orders for the morning check, with tests and a page in docs/warehouse.md.
+kind: planted
+recommendation: Request Changes
+held_out: false
+problems:
+- file: warehouse/shipping.py
+  marker: return today < due_date(shipped, speed)
+  lines: 1
+  level: 1
+  category: bug
+  what: 'The comparison is the wrong way round: an order counts as late before its due date and on time
+    after it.'

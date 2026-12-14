@@ -1,0 +1,14 @@
+title: Track books, members and loan numbers in the library
+description: Adds books and members with their checks, tags for the librarians, and the line about returned
+  loans in the weekly report. Documents it in docs/lending.md.
+kind: planted
+recommendation: Request Changes
+held_out: false
+problems:
+- file: library/stats.py
+  marker: return sum(days) / len(days)
+  lines: 1
+  level: 2
+  category: bug
+  what: average_loan_days() divides by the number of loans, so it fails with ZeroDivisionError when no
+    loan came back.
