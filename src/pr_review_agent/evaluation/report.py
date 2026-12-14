@@ -30,6 +30,7 @@ from pr_review_agent.domain import (
 from pr_review_agent.evaluation.cases import Case
 from pr_review_agent.evaluation.readings import NO_READINGS, Readings, fingerprint
 from pr_review_agent.evaluation.scoring import (
+    LEVEL_TARGETS,
     SUBSETS,
     CaseRun,
     Match,
@@ -145,12 +146,18 @@ def render_report(
         for measure, label, target, write in MEASURES:
             spread = summary.spread(subset, measure)
             lines.append(f"| {label} | {target} | {_cells(spread, write)} |")
-        lines += ["", "| Review level | Catch rate | Precision |", "|---|---|---|"]
+        lines += [
+            "",
+            "| Review level | Catch rate | Target | Precision |",
+            "|---|---|---|---|",
+        ]
         for level in ReviewLevel:
             catch = summary.spread(subset, "catch_rate_by_level", int(level))
             precision = summary.spread(subset, "precision_by_level", int(level))
+            target = f"{LEVEL_TARGETS[int(level)]:.0%} or more"
             lines.append(
-                f"| {int(level)} | {_range(catch, _percent)} | {_range(precision, _percent)} |"
+                f"| {int(level)} | {_range(catch, _percent)} | {target} "
+                f"| {_range(precision, _percent)} |"
             )
         lines += ["", "| Category | Catch rate | Precision |", "|---|---|---|"]
         for category in Category:
