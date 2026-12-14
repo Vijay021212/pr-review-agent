@@ -53,7 +53,9 @@ def run_evaluation(
                     run_log=RunLog.create(logs, ref, masker),
                 )
             except ReviewIncomplete as error:
-                results.append(CaseRun(case, number, None, error.reason, clock() - started))
+                results.append(
+                    CaseRun(case, number, None, error.reason, clock() - started, case.digest)
+                )
                 continue
-            results.append(CaseRun(case, number, result, None, clock() - started))
+            results.append(CaseRun(case, number, result, None, clock() - started, case.digest))
     return results

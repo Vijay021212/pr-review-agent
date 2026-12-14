@@ -34,6 +34,9 @@ class CaseRun:
     result: ReviewResult | None
     incomplete: str | None
     seconds: float
+    # The digest of the case the review was made of (#105); None in results written before
+    # it was recorded, which then score again exactly as they were written.
+    digest: str | None = None
 
     @property
     def findings(self) -> tuple[Finding, ...]:
