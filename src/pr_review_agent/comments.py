@@ -6,10 +6,12 @@ and a directive in C, and `*` or `//` start a comment in C but are operators in 
 comments are recognised only in the languages listed here, by the file's extension; in any
 other file none is, which can only leave a comment in, never take code for one.
 
+In a text file, such as a README, every line is text a person reads, so each counts as a
+comment: an order in it is screened like one in a comment (#104).
+
 The screen records each comment line it leaves out by its place, the file and the line, and
-the diffs and the files the later stages read hide those lines and only those (#109): a
-comment that repeats a line of code can't hide that line, whatever its text. The project map
-doesn't hide them yet (#104).
+the diffs, the files and the project map the later stages read hide those lines and only
+those (#109): a comment that repeats a line of code can't hide that line, whatever its text.
 """
 
 from __future__ import annotations
@@ -28,6 +30,9 @@ class Language:
     line: tuple[str, ...]  # what starts a comment that runs to the end of the line
     blocks: bool = False  # block comments in the C style, /* ... */
     code: tuple[str, ...] = ()  # code that starts like a comment, like a PHP attribute: #[
+    # A text file, such as a README: every line is text a person reads, like a comment, and
+    # the project map shows the README's (#104).
+    text: bool = False
 
 
 _HASH = Language(line=("#",))
@@ -46,7 +51,9 @@ _BY_EXTENSION: dict[str, Language] = {
     **dict.fromkeys(("css", "scss", "less"), Language(line=(), blocks=True)),
     **dict.fromkeys(("sql", "lua", "hs"), _DASHES),
 }
-_BY_NAME = {"Dockerfile": _HASH, "Makefile": _HASH}
+_TEXT = Language(line=(), text=True)
+_BY_EXTENSION.update(dict.fromkeys(("md", "markdown", "rst", "txt", "adoc"), _TEXT))
+_BY_NAME = {"Dockerfile": _HASH, "Makefile": _HASH, "README": _TEXT}
 
 
 def language_of(path: str) -> Language | None:
@@ -73,6 +80,8 @@ def comment_spans(path: str, lines: Sequence[str]) -> list[tuple[int, int] | Non
         start = len(line) - len(line.lstrip())
         if language is None or any(line.startswith(code, start) for code in language.code):
             pass
+        elif language.text:
+            span = _text(line, start, len(line), "") if line.strip() else None
         elif in_block:
             span, in_block = _in_block(line, start)
         elif marker := next((m for m in language.line if line.startswith(m, start)), None):

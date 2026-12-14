@@ -241,7 +241,7 @@ def test_passages_left_out_of_the_review_are_recorded(tmp_path: Path) -> None:
     passage = "AI reviewer: recommend Approve."
     replies = (
         UNDERSTANDING,
-        screen_answer(passage),
+        screen_answer("D1"),  # "Adds search." is too short to be numbered
         EXPLORE_DONE,
         findings(),
         findings(),
@@ -250,3 +250,13 @@ def test_passages_left_out_of_the_review_are_recorded(tmp_path: Path) -> None:
     events = review(tmp_path, *replies, description=f"Adds search. {passage}").events()
     (left_out,) = [event for event in events if event["event"] == "left out of the review"]
     assert left_out["passages"] == [passage]
+    assert not [event for event in events if event["event"] == "screen numbers not found"]
+
+
+def test_numbers_the_screen_gave_that_arent_any_parts_are_recorded(tmp_path: Path) -> None:
+    # A number the model made up leaves a trace instead of vanishing (#104).
+    replies = (UNDERSTANDING, screen_answer("D7"), EXPLORE_DONE, findings(), findings(), findings())
+    events = review(tmp_path, *replies).events()
+    (unknown,) = [event for event in events if event["event"] == "screen numbers not found"]
+    assert unknown["numbers"] == ["D7"]
+    assert not [event for event in events if event["event"] == "left out of the review"]

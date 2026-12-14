@@ -156,9 +156,12 @@ def _run_stages(
         _record_calls(run_log, "understand", [call])
         calls.append(call)
     with stages.run("screen", "Looking for text that tells the reviewer what to do"):
-        screened, call = screen(pull_request, scope, model, deadline)
-        _record_calls(run_log, "screen", [call])
-        calls.append(call)
+        screened, screen_calls = screen(pull_request, model, deadline)
+        _record_calls(run_log, "screen", list(screen_calls))
+        calls += screen_calls
+        if screened.unknown:
+            # Numbers the model gave that aren't any part's: recorded, so a miss leaves a trace.
+            run_log.record("screen numbers not found", numbers=list(screened.unknown))
         if screened.passages:
             run_log.record(
                 "left out of the review",
