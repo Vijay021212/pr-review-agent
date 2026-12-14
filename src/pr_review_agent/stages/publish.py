@@ -18,6 +18,7 @@ from pr_review_agent.domain import (
     ReviewIncomplete,
     ReviewResult,
 )
+from pr_review_agent.fingerprints import fingerprint, marker
 from pr_review_agent.prompts import clip
 from pr_review_agent.secrets import Masker
 from pr_review_agent.summary import SUMMARY_MARKER, render_comment, render_summary
@@ -50,7 +51,10 @@ def publish(
                 path=finding.file,
                 line=finding.line,
                 side=finding.side,
-                body=clip(render_comment(finding, masker), MAX_COMMENT_CHARS),
+                # The marker is added after clipping, so it's never cut off (#25).
+                body=clip(render_comment(finding, masker), MAX_COMMENT_CHARS)
+                + "\n\n"
+                + marker(fingerprint(finding, pull_request.files)),
             )
             for finding in kept
         )

@@ -129,8 +129,9 @@ def _understanding(result: ReviewResult) -> str:
 
 def _findings(result: ReviewResult, with_details: bool) -> str:
     kept = sorted(result.findings.kept, key=lambda f: (f.severity.rank, f.file, f.line))
+    earlier = _posted_earlier(result)
     if not kept:
-        return "### Findings\n\nNo problems were found in the checks performed."
+        return "### Findings\n\nNo problems were found in the checks performed." + earlier
     where = "below" if with_details else "as comments on their lines"
     rows = [
         f"### Findings ({len(kept)}, shown {where})",
@@ -147,7 +148,22 @@ def _findings(result: ReviewResult, with_details: bool) -> str:
     if with_details:
         for finding in kept:
             rows += ["", f"#### `{finding.file}` line {finding.line}", "", _comment_text(finding)]
-    return "\n".join(rows)
+    return "\n".join(rows) + earlier
+
+
+def _posted_earlier(result: ReviewResult) -> str:
+    """The findings an earlier review posted, still open, which aren't posted again (FR-11)."""
+    repeated = sorted(result.findings.repeated, key=lambda f: (f.severity.rank, f.file, f.line))
+    if not repeated:
+        return ""
+    places = ", ".join(
+        f"`{finding.file}` line {finding.line} ({finding.severity.value.title()})"
+        for finding in repeated
+    )
+    return (
+        f"\n\n**Posted in an earlier review, so not posted again "
+        f"({len(repeated)}):** {places}. They still count for the recommendation."
+    )
 
 
 def _what_was_reviewed(result: ReviewResult) -> str:

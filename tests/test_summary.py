@@ -342,3 +342,14 @@ def test_passages_left_out_of_the_review_are_listed() -> None:
     assert "**Left out of the review:**" in text
     assert f"- {passage}" in text
     assert "Left out of the review" not in summary()
+
+
+def test_the_summary_names_findings_posted_earlier_and_not_again() -> None:
+    earlier = make_finding(file="src/orders.py", line=10)
+    result = make_result(findings=CheckedFindings(repeated=(earlier,)))
+    text = render_summary(result, Masker())
+    assert "No problems were found in the checks performed." in text
+    assert (
+        "**Posted in an earlier review, so not posted again (1):** `src/orders.py` line 10 "
+        "(High). They still count for the recommendation." in text
+    )

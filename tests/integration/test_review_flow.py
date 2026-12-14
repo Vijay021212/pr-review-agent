@@ -24,6 +24,7 @@ from pr_review_agent.domain import (
     SetupError,
 )
 from pr_review_agent.factory import Components
+from pr_review_agent.fingerprints import marked
 from pr_review_agent.prompts import LEFT_OUT, load
 from pr_review_agent.secrets import Masker
 from pr_review_agent.stages.verify import NO_REASON
@@ -459,6 +460,60 @@ def test_a_design_finding_is_posted_with_the_line_it_should_match(
     # A Medium design finding still allows Approve (requirements 5.3).
     (summary,) = world.github.summaries
     assert "**Recommendation: Approve**" in summary
+
+
+def one_review(finding: dict[str, Any]) -> list[str]:
+    """The model's answers for one review that finds `finding`, kept by the double-check."""
+    return [
+        understanding(),
+        NOTHING_TO_SCREEN,
+        EXPLORE_DONE,
+        found(finding),
+        found(),
+        found(),
+        KEEP_ONE,
+    ]
+
+
+REWORDED = {**BUG, "explanation": "len(items) is 0 for an empty cart, so it divides by zero."}
+
+
+def test_a_review_run_again_posts_no_finding_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Run twice on #103, the same SQL injection was posted twice, worded two ways (#25).
+    monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
+    world = World(monkeypatch, *one_review(BUG), *one_review(REWORDED))
+    assert cli.main(["review", LINK]) == 0
+    assert cli.main(["review", LINK]) == 0
+    assert len(world.github.reviews) == 1  # the second run had nothing new to post
+    first, second = world.github.summaries
+    assert "**Recommendation: Request Changes**" in second  # the problem is still there
+    assert "Posted in an earlier review, so not posted again (1)" in second
+    assert "`src/cart.py` line 3 (High)" in second
+    assert "Posted in an earlier review" not in first
+
+
+def test_a_finding_on_a_thread_a_person_resolved_isnt_raised_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PRRA_GITHUB_TOKEN", "ghp_" + "t" * 36)
+    world = World(monkeypatch, *one_review(BUG), *one_review(REWORDED))
+    assert cli.main(["review", LINK]) == 0
+    (comment,) = world.github.reviews[0].comments
+    world.github.resolved.add(marked(comment.body) or "")
+    assert cli.main(["review", LINK]) == 0
+    assert len(world.github.reviews) == 1
+    second = world.github.summaries[-1]
+    assert "**Recommendation: Approve**" in second  # a person decided about it
+    assert "posted in an earlier review, on a thread a person marked as resolved" in second
+
+
+def test_a_dry_run_doesnt_read_earlier_reviews(monkeypatch: pytest.MonkeyPatch) -> None:
+    World(monkeypatch, *one_review(BUG))
+    result = review_pull_request(LINK, dry_run=True)
+    assert "earlier reviews" not in [timing.stage for timing in result.timings]
+    assert len(result.findings.kept) == 1
 
 
 def test_the_public_function_returns_the_links_and_the_publish_time(

@@ -14,6 +14,7 @@ import pytest
 from pr_review_agent.domain import (
     Deadline,
     FileStatus,
+    PostedFinding,
     PullRequestRef,
     PullRequestState,
     ReviewComment,
@@ -489,3 +490,62 @@ def test_the_summary_search_stops_after_githubs_last_page() -> None:
     api = CommentsApi(*[{"id": n, "body": "chat"} for n in range(3000)])
     assert upsert(api) == "created"
     assert sum(1 for r in api.requests if r.method == "GET") == 30
+
+
+# --- Findings earlier reviews posted (FR-11, #25) ----------------------------------------
+
+
+def thread(body: str, *, resolved: bool = False) -> dict[str, Any]:
+    return {"isResolved": resolved, "comments": {"nodes": [{"body": body}]}}
+
+
+def threads_page(*nodes: dict[str, Any], after: str | None = None) -> dict[str, Any]:
+    page = {"hasNextPage": after is not None, "endCursor": after}
+    review_threads = {"pageInfo": page, "nodes": list(nodes)}
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": review_threads}}}}
+
+
+def test_the_findings_earlier_reviews_posted_are_read_with_their_threads_state() -> None:
+    pages = iter(
+        [
+            threads_page(
+                thread("SQL injection.\n\n<!-- pr-review-agent:finding 0123456789ab -->"),
+                thread("A person's own comment"),
+                {"isResolved": False, "comments": {"nodes": []}},
+                after="cursor-1",
+            ),
+            threads_page(thread("<!-- pr-review-agent:finding ba9876543210 -->", resolved=True)),
+        ]
+    )
+    api = FakeApi({"/graphql": lambda request: httpx.Response(200, json=next(pages))})
+    posted = make_github(api).posted_findings(REF, Deadline(60))
+    assert posted == (
+        PostedFinding(fingerprint="0123456789ab", resolved=False),
+        PostedFinding(fingerprint="ba9876543210", resolved=True),
+    )
+    first, second = (json.loads(request.content) for request in api.requests)
+    assert first["variables"] == {
+        "owner": "Vijay021212",
+        "repo": "pr-review-agent",
+        "number": 32,
+        "after": None,
+    }
+    assert "isResolved" in first["query"]
+    assert second["variables"]["after"] == "cursor-1"
+    assert all(request.method == "POST" for request in api.requests)
+
+
+def test_threads_github_cant_list_stop_the_posting() -> None:
+    # Posting without them could repeat a finding (#25): nothing is posted instead.
+    reply = {"errors": [{"message": "Resource not accessible by integration"}]}
+    api = FakeApi({"/graphql": reply})
+    with pytest.raises(ReviewIncomplete, match="Resource not accessible by integration"):
+        make_github(api).posted_findings(REF, Deadline(60))
+
+
+def test_reading_threads_stops_after_the_page_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("pr_review_agent.github.rest.MAX_THREAD_PAGES", 2)
+    page = threads_page(thread("<!-- pr-review-agent:finding 0123456789ab -->"), after="more")
+    api = FakeApi({"/graphql": page})
+    assert len(make_github(api).posted_findings(REF, Deadline(60))) == 2
+    assert len(api.requests) == 2

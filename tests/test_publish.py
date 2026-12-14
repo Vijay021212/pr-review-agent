@@ -8,10 +8,12 @@ from pr_review_agent.domain import (
     CheckedFindings,
     Deadline,
     Finding,
+    PostedFinding,
     ReviewIncomplete,
     SetupError,
     Side,
 )
+from pr_review_agent.fingerprints import fingerprint
 from pr_review_agent.secrets import Masker
 from pr_review_agent.stages.publish import publish
 from pr_review_agent.summary import SUMMARY_MARKER
@@ -114,3 +116,15 @@ def test_very_long_comments_are_shortened_to_fit_github(monkeypatch: pytest.Monk
     post(github, make_finding(file="src/app.py", line=1, explanation="x" * 1000))
     assert "more characters left out]" in github.reviews[0].comments[0].body
     assert "more characters left out]" in github.summaries[0]
+
+
+def test_each_comment_ends_with_its_findings_hidden_fingerprint() -> None:
+    # A review run again knows which findings it posted (FR-11, #25).
+    github = FakeGitHub.serving(PULL_REQUEST)
+    post(github, BUG)
+    (comment,) = github.reviews[0].comments
+    known = fingerprint(BUG, PULL_REQUEST.files)
+    assert comment.body.endswith(f"\n\n<!-- pr-review-agent:finding {known} -->")
+    assert github.posted_findings(PULL_REQUEST.ref, Deadline(60)) == (
+        PostedFinding(fingerprint=known, resolved=False),
+    )

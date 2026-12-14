@@ -39,7 +39,9 @@ def recommend(
     understanding: Understanding,
     sensitive: tuple[SensitiveMatch, ...],
 ) -> Recommendation:
-    kept = findings.kept
+    # A finding posted by an earlier review, its thread still open, is still a problem
+    # here: it isn't posted again, but it counts (FR-11, #25).
+    kept = (*findings.kept, *findings.repeated)
     confirmed_serious = [
         f for f in kept if f.status is FindingStatus.CONFIRMED and f.severity in SERIOUS
     ]

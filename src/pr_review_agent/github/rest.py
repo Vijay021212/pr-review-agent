@@ -15,6 +15,7 @@ from pr_review_agent.domain import (
     Deadline,
     FileStatus,
     LinkedIssue,
+    PostedFinding,
     PullRequest,
     PullRequestRef,
     PullRequestState,
@@ -23,12 +24,27 @@ from pr_review_agent.domain import (
     SetupError,
     Side,
 )
+from pr_review_agent.fingerprints import marked
 from pr_review_agent.github.diff import parse_patch
 from pr_review_agent.github.snapshot import MAX_SNAPSHOT_BYTES, unpack, write_limited
 from pr_review_agent.retry import is_temporary, retry_after, send_with_retries
 from pr_review_agent.version import __version__
 
 API_URL = "https://api.github.com"
+MAX_THREAD_PAGES = 10  # review threads read 100 at a time, at most 1,000
+# The review threads of a pull request: whether each is resolved, and its first comment.
+_THREADS_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved comments(first: 1) { nodes { body } } }
+      }
+    }
+  }
+}
+"""
 REQUEST_SECONDS = 60.0
 FILES_PER_PAGE = 100
 MAX_LISTED_FILES = 3000  # GitHub lists at most this many changed files of a pull request
@@ -216,6 +232,46 @@ class GitHubRest:
             "the summary",
         )["html_url"]
         return new
+
+    def posted_findings(self, ref: PullRequestRef, deadline: Deadline) -> tuple[PostedFinding, ...]:
+        """The findings earlier reviews posted, from the markers in the first comment of each
+        review thread, and whether a person resolved the thread (FR-11, #25).
+
+        Only GitHub's GraphQL API says whether a thread is resolved; it's a POST that only
+        reads. Threads are read 100 at a time, up to `MAX_THREAD_PAGES` pages.
+        """
+        found: list[PostedFinding] = []
+        after = None
+        for _ in range(MAX_THREAD_PAGES):
+            variables = {
+                "owner": ref.owner,
+                "repo": ref.repo,
+                "number": ref.number,
+                "after": after,
+            }
+            response = self._send(
+                "/graphql",
+                deadline,
+                method="POST",
+                body={"query": _THREADS_QUERY, "variables": variables},
+            )
+            data = self._check(response, "the pull request's review threads")
+            if data.get("errors") or not data.get("data"):
+                problem = "; ".join(e.get("message", "?") for e in data.get("errors") or [])
+                raise ReviewIncomplete(
+                    f"GitHub didn't list the earlier review threads ({problem or 'no data'}), "
+                    "so posting could repeat findings; nothing was posted"
+                )
+            threads = data["data"]["repository"]["pullRequest"]["reviewThreads"]
+            for thread in threads["nodes"]:
+                comments = thread["comments"]["nodes"]
+                known = marked(comments[0]["body"]) if comments else None
+                if known is not None:
+                    found.append(PostedFinding(fingerprint=known, resolved=thread["isResolved"]))
+            if not threads["pageInfo"]["hasNextPage"]:
+                break
+            after = threads["pageInfo"]["endCursor"]
+        return tuple(found)
 
     def _earlier_summary(self, ref: PullRequestRef, marker: str, deadline: Deadline) -> int | None:
         """The id of the newest comment that starts with `marker`, if there is one."""
