@@ -579,7 +579,8 @@ class CheckedFindings(_Frozen):
 
     kept: tuple[Finding, ...] = ()
     dropped: tuple[DroppedFinding, ...] = ()
-    # Already posted by an earlier run, or on a thread a person marked as resolved.
+    # Posted by an earlier review on a thread that's still open: not posted again, but they
+    # count for the recommendation. One on a resolved thread is dropped instead (FR-11).
     repeated: tuple[Finding, ...] = ()
 
 

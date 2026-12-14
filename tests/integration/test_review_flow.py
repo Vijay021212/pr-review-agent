@@ -489,6 +489,8 @@ def test_a_review_run_again_posts_no_finding_twice(
     assert len(world.github.reviews) == 1  # the second run had nothing new to post
     first, second = world.github.summaries
     assert "**Recommendation: Request Changes**" in second  # the problem is still there
+    assert "No new problems were found." in second  # not "no problems" beside it (#145)
+    assert "No problems were found" not in second
     assert "Posted in an earlier review, so not posted again (1)" in second
     assert "`src/cart.py` line 3 (High)" in second
     assert "Posted in an earlier review" not in first

@@ -27,6 +27,7 @@ SUMMARY_MARKER = "<!-- pr-review-agent:summary -->"
 
 PROJECT_URL = "https://github.com/Vijay021212/pr-review-agent"
 PROBLEM_CHARS = 140  # how much of an explanation the findings table shows
+NO_PROBLEMS = "No problems were found in the checks performed."
 
 _STOPPED_BY = {
     ExploreStop.DONE: "the model had seen enough",
@@ -132,7 +133,10 @@ def _findings(result: ReviewResult, with_details: bool) -> str:
     kept = sorted(result.findings.kept, key=lambda f: (f.severity.rank, f.file, f.line))
     earlier = _posted_earlier(result)
     if not kept:
-        return "### Findings\n\nNo problems were found in the checks performed." + earlier
+        # Findings posted earlier still decide the recommendation, so with them this review
+        # found problems, only none new (#145).
+        none = "No new problems were found." if earlier else NO_PROBLEMS
+        return f"### Findings\n\n{none}{earlier}"
     where = "below" if with_details else "as comments on their lines"
     rows = [
         f"### Findings ({len(kept)}, shown {where})",
@@ -225,13 +229,6 @@ def _dropped(result: ReviewResult) -> str:
         lines += [
             f"- `{item.finding.file}` line {item.finding.line}: {item.reason}"
             for item in checked.dropped
-        ]
-    if checked.repeated:
-        count = len(checked.repeated)
-        lines += [
-            "",
-            f"**Not repeated:** {_count(count, 'finding')} {'was' if count == 1 else 'were'} "
-            "already posted or are on threads marked as resolved.",
         ]
     return "\n".join(lines).strip()
 
