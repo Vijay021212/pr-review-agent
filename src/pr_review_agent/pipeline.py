@@ -178,19 +178,25 @@ def _run_stages(
     with ExitStack() as cleanup:
         with stages.run("snapshot", "Downloading the repository at the reviewed commit"):
             root = cleanup.enter_context(snapshot(components.github, pull_request, deadline))
-        with stages.run("explore", "Exploring related code"):
-            explored, explore_calls = explore(
-                reviewed,
-                reviewed_scope,
-                understanding,
-                model,
-                deadline,
-                root,
-                max_steps=settings.explore_max_steps,
-            )
-            _record_calls(run_log, "explore", explore_calls)
-            _record_exploring(run_log, explored)
-            calls += explore_calls
+        if settings.explore_max_steps:
+            with stages.run("explore", "Exploring related code"):
+                explored, explore_calls = explore(
+                    reviewed,
+                    reviewed_scope,
+                    understanding,
+                    model,
+                    deadline,
+                    root,
+                    max_steps=settings.explore_max_steps,
+                )
+                _record_calls(run_log, "explore", explore_calls)
+                _record_exploring(run_log, explored)
+                calls += explore_calls
+        else:
+            # Exploring off, so the evaluation can measure what it adds (FR-5, #117). The
+            # code is still downloaded: the double-check reads it.
+            explored = ExploredContext()
+            run_log.record("exploring off", setting="PRRA_EXPLORE_MAX_STEPS=0")
         kept: list[Finding] = []
         dropped: list[DroppedFinding] = []
         with stages.run("find", f"Looking for problems in {len(scope.batches)} batch(es) of files"):

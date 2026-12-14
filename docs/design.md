@@ -210,7 +210,7 @@ Read from environment variables with the prefix `PRRA_`, or a `.env` file, using
 | `PRRA_API_KEY` | none; needed for paid providers |
 | `PRRA_GITHUB_TOKEN` | falls back to `GITHUB_TOKEN` |
 | `PRRA_CONTEXT_TOKENS` | 16384 |
-| `PRRA_EXPLORE_MAX_STEPS` | 10 |
+| `PRRA_EXPLORE_MAX_STEPS` | 10; 0 reviews without exploring, to measure what it adds (#117) |
 | `PRRA_TIME_LIMIT_MINUTES` | 20 |
 | `PRRA_STATE_DIR` | `~/.pr-review-agent` (run logs and locks) |
 

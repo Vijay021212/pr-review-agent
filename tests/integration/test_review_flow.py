@@ -209,6 +209,25 @@ def test_the_command_line_reports_an_incomplete_review(
     assert "Recommendation" not in captured.out
 
 
+def test_a_review_without_exploring_asks_no_explore_step(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """PRRA_EXPLORE_MAX_STEPS=0 reviews without exploring, so the evaluation can measure
+    what it adds (FR-5, #117). The finding passes and the double-check still run."""
+    monkeypatch.setenv("PRRA_EXPLORE_MAX_STEPS", "0")
+    world = World(monkeypatch, understanding(), NOTHING_TO_SCREEN, found(BUG), found(), KEEP_ONE)
+    assert cli.main(["review", LINK, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "- **Related code:** not explored." in out
+    assert [call.system for call in world.model.calls] == [
+        load(name).text for name in ("understand", "screen", "find_a", "find_b", "verify")
+    ]
+    log = next((world.settings[0].state_dir / "runs").glob("*.jsonl"))
+    events = [json.loads(line)["event"] for line in log.read_text(encoding="utf-8").splitlines()]
+    assert "exploring off" in events
+    assert "tool call" not in events
+
+
 def test_exploring_finds_the_caller_and_the_finding_names_it(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

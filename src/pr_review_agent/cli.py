@@ -99,9 +99,11 @@ def _evaluate(args: argparse.Namespace) -> int:
             runs = args.runs or 1
             case_runs = run_evaluation(cases, model, settings, runs=runs)
             version = __version__
+            steps = settings.explore_max_steps
+            exploring = f"up to {steps} explore steps" if steps else "no exploring"
             settings_line = (
-                f"context {settings.context_tokens} tokens, up to {settings.explore_max_steps} "
-                f"explore steps, {settings.time_limit_minutes:g}-minute limit"
+                f"context {settings.context_tokens} tokens, {exploring}, "
+                f"{settings.time_limit_minutes:g}-minute limit"
             )
             default = Path("eval", "results", time.strftime("%Y%m%d-%H%M%S"))
             out = Path(args.out) if args.out else default

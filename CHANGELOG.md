@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Added
 
 - Paid models: Claude through Anthropic's API, and OpenAI or any OpenAI-compatible service (Groq, Together, vLLM and others), chosen with `PRRA_PROVIDER` and `PRRA_API_KEY`; Anthropic's default model is `claude-opus-5-5`. A rejected key, or a model the key can't use, is caught before the review starts, with the setting to fix. Claude's answers are held to their JSON schema by structured outputs, since current Claude models reject the forced tool call first planned; the README says plainly that a paid provider receives the code under review ([#27](https://github.com/Vijay021212/pr-review-agent/issues/27)).
+- `PRRA_EXPLORE_MAX_STEPS=0` reviews without exploring related code, so the evaluation can measure what exploring adds; the summary says the related code wasn't explored, and an evaluation's report and results say "no exploring" ([#117](https://github.com/Vijay021212/pr-review-agent/issues/117)).
 
 ### Fixed
 

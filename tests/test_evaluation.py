@@ -713,6 +713,23 @@ def test_the_eval_command_names_its_default_folder(
     assert (folder / "report.md").exists()
 
 
+def test_an_evaluation_without_exploring_says_so_in_its_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # PRRA_EXPLORE_MAX_STEPS=0 measures what exploring adds (#117): the report and the
+    # results must say which setup they measured.
+    write_case(tmp_path / "cases", "c")
+    nothing = '{"findings": []}'
+    model = FakeChatModel([UNDERSTANDING, NOTHING_TO_SCREEN, nothing, nothing])
+    monkeypatch.setattr("pr_review_agent.factory.build_model", lambda settings: model)
+    monkeypatch.setenv("PRRA_EXPLORE_MAX_STEPS", "0")
+    out = tmp_path / "out"
+    assert cli.main(["eval", str(tmp_path / "cases"), "--out", str(out)]) == 0
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert results["settings"] == "context 16384 tokens, no exploring, 20-minute limit"
+    assert "no exploring" in (out / "report.md").read_text(encoding="utf-8").splitlines()[2]
+
+
 def test_the_eval_command_reports_setup_problems(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
