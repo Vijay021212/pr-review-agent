@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** **v1.5.** v1.0 approved 2026-11-05 by Vijay Bolle; later changes go through change control (section 17).
+> **Status:** **v1.6.** v1.0 approved 2026-11-05 by Vijay Bolle; later changes go through change control (section 17).
 > **Builds on:** [requirements v1.0](requirements.md), [ADR-001](adr/001-model-choice.md) (default model `qwen2.5-coder:7b`), [ADR-002](adr/002-single-agent-with-stages.md) (one agent working in stages), [ADR-003](adr/003-own-model-wrappers.md) (own model wrappers instead of LiteLLM).
 
 The requirements say **what** the agent does. This document says **how** it's built: the parts of the program, what each part is responsible for, the data passed between them, and the important technical choices. Requirement IDs (FR-, NFR-) link each part back to why it exists.
@@ -123,8 +123,8 @@ class ChatModel(Protocol):
 | Wrapper | Talks to | How it gets JSON |
 |---|---|---|
 | `OllamaChatModel` (default) | Ollama on this computer, `/api/chat` | Ollama's `format` option with the JSON schema, as in the ADR-001 test |
-| `OpenAICompatibleChatModel` | Any OpenAI-compatible endpoint (endpoint address, key, model name) | `response_format` with a JSON schema |
-| `AnthropicChatModel` | Anthropic's Messages API | A single forced tool call whose input schema is the JSON schema |
+| `OpenAICompatibleChatModel` | Any OpenAI-compatible endpoint (endpoint address, key, model name) | `response_format` with a JSON schema, `strict` off (in strict mode every property must be required); temperature 0 unless the model rejects it |
+| `AnthropicChatModel` | Anthropic's Messages API | Structured outputs (`output_config.format`) with the JSON schema, less the keywords they reject (`minimum`, `minLength` and the like); the answer is still checked against its full type. Current Claude models reject a forced tool call and `temperature`, and always think before answering, so the answer limit is 16,000 tokens (#27) |
 
 **Our own three small wrappers instead of a library like LiteLLM ([ADR-003](adr/003-own-model-wrappers.md)).** Several of PR-Agent's most-discussed issues are LiteLLM breaking on provider differences. Three wrappers of about 100 lines each are easier to test and to understand.
 
@@ -205,8 +205,8 @@ Read from environment variables with the prefix `PRRA_`, or a `.env` file, using
 | Setting | Default |
 |---|---|
 | `PRRA_PROVIDER` | `ollama` (or `openai_compatible`, `anthropic`) |
-| `PRRA_MODEL` | `qwen2.5-coder:7b` |
-| `PRRA_ENDPOINT` | `http://localhost:11434` for Ollama |
+| `PRRA_MODEL` | `qwen2.5-coder:7b` for Ollama, `claude-opus-5-5` for Anthropic; needed for an OpenAI-compatible service |
+| `PRRA_ENDPOINT` | `http://localhost:11434` for Ollama, `https://api.anthropic.com` for Anthropic, `https://api.openai.com/v1` for an OpenAI-compatible service |
 | `PRRA_API_KEY` | none; needed for paid providers |
 | `PRRA_GITHUB_TOKEN` | falls back to `GITHUB_TOKEN` |
 | `PRRA_CONTEXT_TOKENS` | 16384 |
@@ -338,5 +338,6 @@ eval/cases/          the test pull requests
 | v1.3 | 2026-11-20 | v0.3.0: the evaluation and its readings (section 13, #21, #22, #64); the screen in stage 3, with passages addressed to the reviewer left out of the pull request's text and the comments hidden by their place in the code the later stages read (sections 2 and 7, #70, #80, #82, #109); the risky parts shown to the person only (#88); the double-check with the finding passes' context, never lowering a finding (#72, #84); the 16k window confirmed (section 4, #23) |
 | v1.4 | 2026-11-22 | Editorial only: skipped files named among the screen's limits (sections 2 and 7, #104); the double-check never lowers a finding it agrees with (section 2, #72); what the evaluation's report gives (section 13) |
 | v1.5 | 2026-12-09 | The double-check (section 2, #92): its reason before its decision, two reports of one problem judged in separate calls, a serious finding rejected in its own words kept as found |
+| v1.6 | 2026-12-09 | The paid providers (sections 4 and 10, #27): Anthropic's JSON through structured outputs instead of a forced tool call, which current Claude models reject (ADR-003 updated); their default models and endpoints |
 
 After v1.0, a design change is made through a pull request that updates this document, adds a row here and, for a significant choice, adds an ADR.

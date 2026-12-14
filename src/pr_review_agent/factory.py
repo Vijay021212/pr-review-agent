@@ -8,9 +8,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from pr_review_agent.config import Provider, Settings
-from pr_review_agent.domain import ChatModel, GitHub, SetupError
+from pr_review_agent.domain import ChatModel, GitHub
 from pr_review_agent.github.rest import GitHubRest
+from pr_review_agent.models.anthropic import AnthropicChatModel
 from pr_review_agent.models.ollama import OllamaChatModel
+from pr_review_agent.models.openai_compatible import OpenAICompatibleChatModel
 from pr_review_agent.secrets import Masker
 
 
@@ -29,12 +31,14 @@ def build(settings: Settings) -> Components:
 
 
 def build_model(settings: Settings) -> ChatModel:
+    """The wrapper the settings name: switching provider is a settings change only (NFR-7)."""
     if settings.provider is Provider.OLLAMA:
         return OllamaChatModel(settings.endpoint, settings.model, settings.context_tokens)
-    raise SetupError(
-        f"The {settings.provider} provider isn't available in this version yet.",
-        "Set PRRA_PROVIDER=ollama to use the local model.",
-    )
+    # The settings refuse a paid provider without a key, so there is one here.
+    key = settings.api_key.get_secret_value() if settings.api_key else ""
+    if settings.provider is Provider.ANTHROPIC:
+        return AnthropicChatModel(settings.endpoint, settings.model, key)
+    return OpenAICompatibleChatModel(settings.endpoint, settings.model, key)
 
 
 def masker_for(settings: Settings) -> Masker:
