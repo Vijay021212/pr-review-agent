@@ -4,7 +4,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-11
+## [1.0.0] - 2026-12-14
 
 The planned feature set is complete. The new parts are a third finding pass, for design fit and code quality; a project rules file; reviews run again without duplicates; paid models; and a Python API reference. The screen now reads everything the later stages read, and the double-check no longer throws right findings away. The evaluation grew to 49 cases, and its scores, gaps included, are published in the README and `eval/published/1.0.0` ([#28](https://github.com/Vijay021212/pr-review-agent/issues/28)).
 
